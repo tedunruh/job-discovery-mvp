@@ -2,6 +2,7 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -216,6 +217,18 @@ def prepare_applications(applications, saved_files):
         a["pay"] = pay_line(a)
         a["ask"] = checkin_question(a, now)   # SC-73: what the row asks (heard, say, close) or None
     return group_applications(applications)
+
+
+@app.before_request
+def move_to_the_new_address():
+    """SC-77: send the old address on to the new one, keeping the path and query, so alerts already on phones keep
+    working. Only that one host is matched, so nothing else can loop. POSTs are left alone: a redirect to another host
+    would break the sign-in form and can turn a POST into a GET. 302, not 301, because browsers remember a 301."""
+    if request.method not in ("GET", "HEAD") or request.host != config.OLD_HOST:
+        return None
+    if urlsplit(config.BASE_URL).netloc == config.OLD_HOST:   # DASHBOARD_URL set back to the old address: redirect off
+        return None
+    return redirect(config.BASE_URL + (request.full_path if request.query_string else request.path), code=302)
 
 
 @app.after_request

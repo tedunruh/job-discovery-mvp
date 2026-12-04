@@ -65,6 +65,34 @@ class PushLinks(unittest.TestCase):
             self.assertTrue(link.startswith(config.BASE_URL + "/"), link)
 
 
+class OldAddress(unittest.TestCase):
+    OLD = "https://job-discovery-dashboard.onrender.com"
+    NEW = "https://www.scoutmypath.com"
+
+    def ask(self, path, method="GET", host=None, base=None):
+        with mock.patch.object(config, "BASE_URL", base or self.NEW), \
+             mock.patch.object(dapp, "get_conn", lambda: mock.MagicMock()), \
+             mock.patch.object(dapp, "verify_magic_link", lambda c, t: None):
+            return dapp.app.test_client().open(path, method=method, base_url=host or self.OLD)
+
+    def test_old_links_keep_their_path_and_query(self):
+        for path in ("/a/tok_en-1", "/a/tok/checkin?all=1", "/verify?token=abc", "/login", "/"):
+            response = self.ask(path)
+            self.assertEqual((response.status_code, response.headers["Location"]), (302, self.NEW + path), path)
+
+    def test_a_link_preview_is_redirected_too(self):
+        self.assertEqual(self.ask("/a/tok", method="HEAD").headers["Location"], self.NEW + "/a/tok")
+
+    def test_posts_and_other_hosts_are_left_alone(self):
+        with mock.patch.object(dapp, "get_user_by_email", lambda c, e: None):
+            self.assertEqual(self.ask("/login", method="POST").status_code, 200)
+        for host in (self.NEW, "http://localhost:5000", "https://scoutmypath.com"):
+            self.assertEqual(self.ask("/login", host=host).status_code, 200, host)
+
+    def test_it_is_off_when_the_setting_is_the_old_address(self):
+        self.assertEqual(self.ask("/login", base=self.OLD).status_code, 200)
+
+
 class KeepAwake(unittest.TestCase):
     def ping_line(self, env):
         """The script's own line about what it pinged, with curl replaced so nothing leaves the machine."""
