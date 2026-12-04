@@ -5,6 +5,8 @@ import re
 import unittest
 from unittest import mock
 
+import requests
+
 from dashboard import app as dapp
 
 
@@ -89,6 +91,43 @@ class AfterAPlainPost(unittest.TestCase):
         html = self.post(evil, registered=False).get_data(as_text=True)
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
+
+
+class AFailedSend(unittest.TestCase):
+    """SC-79: if the email service refuses, the answer is the same as for any address, so it gives nothing away."""
+
+    def post(self, registered, send):
+        user = {"id": 5} if registered else None
+        with mock.patch.object(dapp, "get_conn", lambda: mock.MagicMock()), \
+             mock.patch.object(dapp, "get_user_by_email", lambda c, e: user), \
+             mock.patch.object(dapp, "too_many_recent_links", lambda c, uid: False), \
+             mock.patch.object(dapp, "create_magic_link", lambda c, uid: "secret-token"), \
+             mock.patch.object(dapp, "send_magic_link_email", send), \
+             mock.patch("builtins.print") as printed:
+            response = fresh_client().post("/login", data={"email": "pat@example.com"})
+        return response, " ".join(str(a) for call in printed.call_args_list for a in call.args)
+
+    def test_a_refused_send_answers_like_an_unknown_address_and_logs_no_address_or_link(self):
+        def refuse(email, url):
+            error = requests.HTTPError(f"403 Client Error for {email} {url}")
+            error.response = mock.Mock(status_code=403)
+            raise error
+
+        failed, log = self.post(True, refuse)
+        unknown, _ = self.post(False, refuse)
+        self.assertEqual(failed.status_code, 200)
+        self.assertEqual(failed.get_data(), unknown.get_data())
+        self.assertIn("send failed for user 5: HTTPError (HTTP 403)", log)
+        self.assertNotIn("pat@example.com", log)
+        self.assertNotIn("secret-token", log)
+
+    def test_a_connection_that_times_out_is_handled_too(self):
+        def hang(email, url):
+            raise requests.Timeout()
+
+        failed, log = self.post(True, hang)
+        self.assertEqual(failed.status_code, 200)
+        self.assertIn("send failed for user 5: Timeout", log)
 
 
 class LinkProblem(unittest.TestCase):
