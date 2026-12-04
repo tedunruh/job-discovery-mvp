@@ -4,12 +4,14 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import config
+
 NTFY_URL = "https://ntfy.sh"
 
 # SC-55: alert links go through Scout so a tap can be counted. Scout's site sleeps overnight on the free plan
 # (scripts/keep_awake.sh keeps it awake from 6 AM to midnight Central), and a sleeping site would make the first tap
 # wait about a minute, so outside those hours alerts keep the job's own link and those opens are not counted.
-DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "https://job-discovery-dashboard.onrender.com").rstrip("/")
+DASHBOARD_URL = config.BASE_URL
 TRACKED_FROM_HOUR = int(os.environ.get("KEEP_AWAKE_FROM_HOUR", "6"))
 
 # For the "Discovered" label in notifications only - purely display, doesn't
