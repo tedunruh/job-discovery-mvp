@@ -244,7 +244,15 @@ def login():
             token = create_magic_link(conn, user["id"])
             conn.commit()
             link_url = url_for("verify", token=token, _external=True)
-            send_magic_link_email(email, link_url)
+            try:
+                send_magic_link_email(email, link_url)
+            except Exception as e:
+                # SC-79: a refused send (a wrong or unverified sender, Resend down) must answer like any other
+                # request. An error page would stop only registered addresses, which says who is registered (SC-33).
+                # Only the kind of failure is logged: never the address or the link.
+                status = getattr(getattr(e, "response", None), "status_code", None)
+                print(f"[sign-in email] send failed for user {user['id']}: {type(e).__name__}"
+                      + (f" (HTTP {status})" if status else ""))
         # Same response whether or not the email is registered - don't leak
         # which emails exist. This is a hand-invited beta list, not
         # self-serve signup: an unrecognized email just doesn't get a link.

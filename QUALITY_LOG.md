@@ -1764,3 +1764,12 @@ code that calls `.focus()` after a click passes `{ preventScroll: true }` unless
 live data and assumed its wording; same family as the other data-dependent checks.
 **Verification:** 786 unit tests; `quality_check.py` 644/644 on a fresh Neon branch of today's data (the place-and-pay check is skipped on a card where the two can't share a line).
 **Not verified:** this is the one scroll jump I could reproduce; if the page still feels off in another place, send the steps.
+
+### 2026-12-04 — SC-79: a failed sign-in email answers like any other request
+**What shipped.** `send_magic_link_email` raises when Resend refuses, and `/login` did not catch it: a registered address got a 500 while an unknown one got the normal page, so a wrong or unverified
+`RESEND_FROM` would have broken every sign-in and shown which addresses are registered (against SC-33). The send is now caught; the answer is the same page, and the log says only the kind of failure and
+the user id (never the address or link). `.env.example` shows the current sender name. Needed before the sender moves to the new domain.
+**Rework count:** 0. **Root cause of the gap:** every sign-in test faked the send as succeeding. **Standing rule:** a test that fakes an outside service also covers the service refusing.
+**Trade-off:** the person is told to check email when nothing went out; only the Render log shows it (the web app has no health alert).
+**Verification:** 788 unit tests; `quality_check.py` 644/644 on a fresh Neon branch with only this change.
+**Not verified:** a real refusal from Resend (the tests fake it).
