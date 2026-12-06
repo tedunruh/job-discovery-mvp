@@ -127,6 +127,17 @@ and letter (reading stays on Haiku 5.5); 10 tailorings per person per month as t
 - **Quality check:** 564 checks, new ones for the letter box, 50/50 width, the footer, the fit tooltip, the stepper and the lead card. Its waits assume a
   fast database link: on a slow link (about 0.3s per Neon round trip) it timed out on page loads and on the profile alerts switch's wait (now 20s), so run
   it on a warmed throwaway branch from a stable network and read the printed totals, not a wrapper's exit code.
+- **After SC-73 (11/21 to 12/4):** the final quality check on merged `main` was 643/643 (PR #48). Settings: removing a role or skill chip no longer scrolls the page
+  back up to the add box (`focus({ preventScroll: true })`, new `check_chip_scroll`; PR #49). The phone check "place and pay are one line" now applies only when
+  the two fit on one line, as SC-75 allows (it failed on unmodified `main` against newer data). Quality check at 644 checks.
+
+## Sprint 5 (launch plumbing, in progress; same chat)
+Cards SC-76 to SC-79 (added 12/3): put Scout at scoutmypath.com. Plans and approvals are on the cards.
+- **SC-79 send-failure fix shipped (12/4, PR #50):** a refused sign-in email now answers like any other request and logs no address or link.
+- **Waiting on Ted:** SC-76, adding scoutmypath.com in Render and Cloudflare (as of 12/4 the domain is on Cloudflare nameservers with no address record).
+- **Built, not shipped:** SC-77 links (one `config.BASE_URL`, default scoutmypath.com) and the redirect from the old address, as two patches kept outside git.
+  Ship the links only once the domain serves Scout over HTTPS. Keep the onrender.com address on: old alerts still point at it.
+- **Later:** SC-78 end-to-end check, SC-79 sender move to the new domain (Resend DNS records, then `RESEND_FROM` in Render).
 
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
@@ -138,9 +149,11 @@ and letter (reading stays on Haiku 5.5); 10 tailorings per person per month as t
 - **Resume text drops ligatures:** pypdf drops "ti", "tt" and "fi" letter pairs in `user_resumes.text` ("foundatons"), which can mislabel a requirement as
   Not in your resume; not fixed.
 - **More boards:** a later Common Crawl crawl, or checking cold boards more often than the ~4h rotation.
-- **Build SC-64** (check-in pushes and the Did you hear back / Should I close it rows). It needs a card of its own and
-  the "What did they say?" menu and stages from the pipeline mock (Interview, Offer, Not moving forward) for the Yes
-  path, plus a place to store "closed by you". It also stops new-job alerts for jobs already applied to or hidden.
+- **SC-64 is built (as SC-73 slice 3).** Still open: no push has gone to anyone yet (the first goes when an application turns 5 days old, after 9 AM
+  Central), and "no new-job alert for an applied or hidden job" is true by construction (alerts fire only for newly discovered roles) but has no test of its own.
+- **Sprint 4 cards that are Ted's, not code:** SC-20 (ask testers what they would pay) and SC-27 (check-ins with each tester).
+- **Not yet seen on real devices:** the phone layout (SC-75, SC-73), VoiceOver on the row questions, the stage select and History, and Copy on Safari.
+- **Phone layout, known rough edge (SC-73 slice 1):** a long status plus the Tailored marker can wrap onto a line that starts with "·".
 - **Fit score follow-ups:** sort or filter by fit, a "what matched" detail, use fit to decide alerts. The skills part
   counts hits over all of a person's skills, so people with many skills rarely reach five pips: tune if testers say
   scores run low. A "Pay listed" filter, and Pay as a hide reason, wait on testers.
