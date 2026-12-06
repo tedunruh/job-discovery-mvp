@@ -134,10 +134,14 @@ and letter (reading stays on Haiku 5.5); 10 tailorings per person per month as t
 ## Sprint 5 (launch plumbing, in progress; same chat)
 Cards SC-76 to SC-79 (added 12/3): put Scout at scoutmypath.com. Plans and approvals are on the cards.
 - **SC-79 send-failure fix shipped (12/4, PR #50):** a refused sign-in email now answers like any other request and logs no address or link.
-- **Waiting on Ted:** SC-76, adding scoutmypath.com in Render and Cloudflare (as of 12/4 the domain is on Cloudflare nameservers with no address record).
-- **Built, not shipped:** SC-77 links (one `config.BASE_URL`, default scoutmypath.com) and the redirect from the old address, as two patches kept outside git.
-  Ship the links only once the domain serves Scout over HTTPS. Keep the onrender.com address on: old alerts still point at it.
-- **Later:** SC-78 end-to-end check, SC-79 sender move to the new domain (Resend DNS records, then `RESEND_FROM` in Render).
+- **SC-76 done (12/6):** scoutmypath.com is on Render with certificates (Cloudflare A `@` and CNAME `www`, DNS only). **www.scoutmypath.com is the main address**; the bare domain redirects to it.
+- **SC-77 shipped (12/6, PRs #52 and #53):** one `config.BASE_URL` (default www.scoutmypath.com, `DASHBOARD_URL` overrides) for sign-in, alert and check-in links and the keep-awake ping; the old Render address 302-redirects
+  GET and HEAD to www. The onrender.com address stays on, so old alerts and tabs still work.
+- **SC-78 done (12/6):** sign-in link, session renewal, profile save, an old alert token and a tapped test alert all checked on the new address; `quality_check.py` 644/644 on the deployed code.
+- **SC-79:** sender kept as is (Ted's call), so no sender move and no new Resend records.
+- **Not verified:** an alert sent by the collector itself (the next real one will show it); the job page opening on a phone; the session cookie flags in a browser; Render's health check on its own.
+- **Later:** decide whether to turn the Cloudflare proxy on; a welcome email and invite-only sign-up have no card yet.
+Details and the rework count: `QUALITY_LOG.md`, 2026-12-06.
 
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
