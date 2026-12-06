@@ -1773,3 +1773,20 @@ the user id (never the address or link). `.env.example` shows the current sender
 **Trade-off:** the person is told to check email when nothing went out; only the Render log shows it (the web app has no health alert).
 **Verification:** 788 unit tests; `quality_check.py` 644/644 on a fresh Neon branch with only this change.
 **Not verified:** a real refusal from Resend (the tests fake it).
+
+### 2026-12-06 — SC-76 to SC-78: Scout moves to www.scoutmypath.com
+**What shipped.** SC-76: scoutmypath.com is on Render with valid certificates (Cloudflare A record `@` and CNAME `www`, DNS only). Render serves `www.scoutmypath.com` and sends the bare domain on to it.
+SC-77 (PR #52, PR #53): one `config.BASE_URL` (default `https://www.scoutmypath.com`; `DASHBOARD_URL` overrides it) builds sign-in, alert and check-in links and the keep-awake ping. The old Render address
+302-redirects GET and HEAD requests to www with the path and query kept; POST is untouched. SC-78: the end-to-end check on the new address. SC-79: the sign-in sender stays as it was (Ted's call), so the
+SPF/DKIM criterion no longer applies and no sender change shipped.
+**Rework count:** 1 on the code. The patches were written for the bare domain; Render redirects the bare domain to www, so Ted chose www and the patches were amended before merging. Two non-code slips: the
+first Cloudflare A record had the Render hostname in the Name field (fixed with exact steps), and my first note said no alert had gone out in a collector run without my having checked (checked afterwards: none had).
+**Root cause:** the plan assumed which of the two addresses Render would treat as the main one; nobody looked until the domain was added. **Standing rule:** read what the host does with each address
+(which one it serves, which it redirects) before writing the link setting, not after.
+**Also found:** `quality_check.py` printed 643 on one run of unmodified `main` and 644 on later runs of the same code. The cause is not known. Read the printed total, and treat a one-off 643 as unexplained, not as data-dependent.
+**Verification:** 800 unit tests. `quality_check.py` 644/644 on the deployed code (3ed37c3) on a throwaway Neon branch. Checked live: HTTPS and certificates on both addresses; http goes to https; the bare domain
+redirects to www; the old address redirects to www with path and query kept; a real old alert token redirects to its job on both addresses; a sign-in link emailed from the live site starts with
+`https://www.scoutmypath.com/verify` and signs in; a session renewed in `user_sessions` (last_seen_at and expires_at moved); a profile save works on the new address; one test alert sent through the real
+`notify` code was tapped once and counted once as `from_alert`; the first collector run on the new code succeeded.
+**Not verified:** an alert sent by the collector itself (the next real alert will show it); the job page opening on a phone after the test tap; the session cookie's Secure and HttpOnly flags in a browser; Render's
+health check specifically (inferred only from the deploy being marked live); a tab left open on the old address; SPF, DKIM and DMARC results of the sign-in email; the Cloudflare proxy is still off (not decided).
