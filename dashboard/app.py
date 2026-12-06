@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from flask import Flask, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
+import config
 from dashboard.auth import (
     create_magic_link,
     get_user_by_email,
@@ -226,6 +227,14 @@ def slide_session_cookie(response):
     return response
 
 
+def sign_in_link(token):
+    """The link in the sign-in email. Live, it uses Scout's configured address whatever address the request came in on
+    (SC-77). A local run with no DASHBOARD_URL links back to itself, so it never emails a link to the live site."""
+    if IS_PROD or os.environ.get("DASHBOARD_URL"):
+        return config.BASE_URL + url_for("verify", token=token)
+    return url_for("verify", token=token, _external=True)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "GET":
@@ -243,7 +252,7 @@ def login():
         elif user:
             token = create_magic_link(conn, user["id"])
             conn.commit()
-            link_url = url_for("verify", token=token, _external=True)
+            link_url = sign_in_link(token)
             try:
                 send_magic_link_email(email, link_url)
             except Exception as e:

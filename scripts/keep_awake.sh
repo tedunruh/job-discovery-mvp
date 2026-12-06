@@ -14,7 +14,10 @@
 # asleep and still booting), and nothing here can fail the workflow.
 set -u
 
-URL="${DASHBOARD_URL:-https://job-discovery-dashboard.onrender.com}/login"
+# The address comes from config.py (SC-77), which reads DASHBOARD_URL first. The fallback is only for a runner where
+# python3 can't read it: this script must never fail the workflow.
+BASE=$(cd "$(dirname "$0")/.." && python3 -c 'import config; print(config.BASE_URL)' 2>/dev/null || true)
+URL="${BASE:-https://www.scoutmypath.com}/login"
 FROM="${KEEP_AWAKE_FROM_HOUR:-6}"
 HOUR=$(TZ="${KEEP_AWAKE_TZ:-America/Chicago}" date +%H)
 
