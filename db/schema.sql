@@ -520,3 +520,9 @@ ALTER TABLE user_postings ADD COLUMN IF NOT EXISTS close_not_yet_at TIMESTAMPTZ;
 ALTER TABLE user_postings ADD COLUMN IF NOT EXISTS checkin_pushes SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS checkin_pushed_on DATE;
 ALTER TABLE application_stage_log ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'panel';
+
+-- ---------------------------------------------------------------------------
+-- SC-84: invites. An account is the invite; revoked_at set = access removed (no sign-in link, links already sent stop
+-- working, no alerts or check-ins), with every saved thing kept. Empty = has access. Applied to Neon 12/7 before the code.
+-- ---------------------------------------------------------------------------
+ALTER TABLE users ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;

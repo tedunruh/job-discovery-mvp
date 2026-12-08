@@ -1790,3 +1790,15 @@ redirects to www; the old address redirects to www with path and query kept; a r
 `notify` code was tapped once and counted once as `from_alert`; the first collector run on the new code succeeded.
 **Not verified:** an alert sent by the collector itself (the next real alert will show it); the job page opening on a phone after the test tap; the session cookie's Secure and HttpOnly flags in a browser; Render's
 health check specifically (inferred only from the deploy being marked live); a tab left open on the old address; SPF, DKIM and DMARC results of the sign-in email; the Cloudflare proxy is still off (not decided).
+
+### 2026-12-07 — SC-84: only invited addresses get a sign-in link (overnight agent; PR open, not merged)
+**What shipped (to a PR).** An account is the invite (no new table, Ted's approved plan). `users.revoked_at` (already on Neon since 12/7 morning; now also in `db/schema.sql`) marks a removed person.
+`get_user_by_email` ignores removed accounts, so `/login` answers them exactly like an address that was never invited; `verify_magic_link` refuses a link whose owner was removed after it was sent.
+`db.invite_user` / `remove_user` / `restore_user` / `list_invites`: remove ends that person's sessions and unused links and keeps all their data; add never quietly restores a removed address.
+The collector's recipient list (`get_all_users`) and check-in candidates skip removed people. `scripts/invite.py add | remove | restore | list` for Ted until the admin view (SC-87).
+**Rework count:** 0.
+**Verification:** 808 unit tests (8 new in `tests/test_invites.py`). On a throwaway Neon branch of tonight's data: the live test (invite, link signs in, remove: no link, a pending link stops working, that
+session ends, another person's session and alerts untouched, profile kept, restore brings it back) passed; every existing account still has access and row counts in users, profiles, postings, events,
+sessions and links were the same before and after; the collector's recipient list is identical to the old query's; the script's add, remove, refused re-add, restore and unknown-address paths behave
+as written. `quality_check.py` 644/644 on the same branch, which was then deleted.
+**Not verified:** anything on the deployed site (not merged; medium risk, Ted merges); a real sign-in email after the change.

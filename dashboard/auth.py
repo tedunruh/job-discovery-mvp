@@ -15,8 +15,10 @@ RESEND_URL = "https://api.resend.com/emails"
 
 
 def get_user_by_email(conn, email):
+    """The account for this address if it still has access (SC-84): an account is an invite, and a removed one
+    (revoked_at set) is treated exactly like an address that was never invited."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT * FROM users WHERE email = %s", (email,))
+        cur.execute("SELECT * FROM users WHERE email = %s AND revoked_at IS NULL", (email,))
         return cur.fetchone()
 
 
@@ -47,15 +49,18 @@ def create_magic_link(conn, user_id, ttl_minutes=MAGIC_LINK_TTL_MINUTES):
 def verify_magic_link(conn, token):
     """Validate and consume a token in one step. Returns the user_id on
     success, or None if the token doesn't exist, already expired, or was
-    already used - callers can't distinguish which, by design (same as not
-    revealing whether an email is registered)."""
+    already used, or the person's access was removed after it was sent (SC-84) -
+    callers can't distinguish which, by design (same as not revealing whether an
+    email is registered)."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
             """
-            UPDATE magic_links
+            UPDATE magic_links m
             SET used_at = now()
-            WHERE token = %s AND used_at IS NULL AND expires_at > now()
-            RETURNING user_id
+            FROM users u
+            WHERE m.token = %s AND m.used_at IS NULL AND m.expires_at > now()
+              AND u.id = m.user_id AND u.revoked_at IS NULL
+            RETURNING m.user_id
             """,
             (token,),
         )
