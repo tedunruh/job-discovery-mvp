@@ -143,6 +143,11 @@ Cards SC-76 to SC-79 (added 12/3): put Scout at scoutmypath.com. Plans and appro
 - **Later:** decide whether to turn the Cloudflare proxy on; a welcome email and invite-only sign-up have no card yet.
 Details and the rework count: `QUALITY_LOG.md`, 2026-12-06.
 
+## Sprint 6 (invite-only sign-up, Needs you view, payments switched off; chat "Scout — 2026 Q4 Sprint 6")
+Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans and approvals are on the cards.
+- **SC-84 built (overnight 12/7, PR open, Ted merges):** an account is the invite; `users.revoked_at` removes access without deleting data; `scripts/invite.py` to add, remove, restore and list.
+  The column is already on Neon, so the merge needs no database step. Details: `QUALITY_LOG.md`, 2026-12-07.
+
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
   the first real tailoring with the cover letter on the live site has not been read end to end since the letter rebuild; one letter inferred a situation
