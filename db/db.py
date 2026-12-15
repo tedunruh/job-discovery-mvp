@@ -825,9 +825,9 @@ def get_companies_to_scan(conn):
 def get_all_users(conn):
     """Everyone who gets alerts. Each is matched against their own role profile
     (role_categories.matches_profile) and Work type before being notified.
-    work_types: None = never chose (default applies), [] = Any."""
+    work_types: None = never chose (default applies), [] = Any. Removed people (SC-84) are left out."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT id, ntfy_topic, work_types FROM users ORDER BY id")
+        cur.execute("SELECT id, ntfy_topic, work_types FROM users WHERE revoked_at IS NULL ORDER BY id")
         return cur.fetchall()
 
 
@@ -1035,6 +1035,74 @@ def revoke_user_sessions(conn, user_id):
     with conn.cursor() as cur:
         cur.execute("DELETE FROM user_sessions WHERE user_id = %s", (user_id,))
         return cur.rowcount
+
+
+# ---- Invites (SC-84) ------------------------------------------------------------------------------------------------
+# An account is the invite: only an address with an account that has not been removed is sent a sign-in link.
+# Removing someone keeps everything they saved (profile, applications); it only takes away access.
+
+
+def _normal_email(email):
+    return (email or "").strip().lower()
+
+
+def invite_user(conn, email):
+    """Give this address access. Returns ("added", user_id) for a new account, ("exists", user_id) if it already has
+    access, or ("removed", user_id) if it was removed (use restore_user, so a typo never brings someone back).
+    A new account gets a random, private alert topic. Caller commits."""
+    email = _normal_email(email)
+    if "@" not in email:
+        raise ValueError("not an email address")
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, revoked_at FROM users WHERE email = %s", (email,))
+        row = cur.fetchone()
+        if row:
+            return ("removed" if row[1] is not None else "exists"), row[0]
+        cur.execute("INSERT INTO users (email, ntfy_topic) VALUES (%s, %s) RETURNING id",
+                    (email, "scout-" + secrets.token_urlsafe(18)))
+        return "added", cur.fetchone()[0]
+
+
+def remove_user(conn, email):
+    """Take access away from this address and nobody else: it can no longer get a link, links already sent stop
+    working, its sessions end on every device, and it gets no more alerts or check-ins. Its data stays.
+    Returns the user id, or None if there is no such account. Caller commits."""
+    email = _normal_email(email)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE users SET revoked_at = COALESCE(revoked_at, now()) WHERE email = %s RETURNING id",
+                    (email,))
+        row = cur.fetchone()
+        if not row:
+            return None
+        user_id = row[0]
+        cur.execute("UPDATE magic_links SET expires_at = now() WHERE user_id = %s AND used_at IS NULL "
+                    "AND expires_at > now()", (user_id,))
+    revoke_user_sessions(conn, user_id)
+    return user_id
+
+
+def restore_user(conn, email):
+    """Give a removed address its access back, with everything it had saved. Returns the user id, or None if there
+    is no such account. Caller commits."""
+    email = _normal_email(email)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE users SET revoked_at = NULL WHERE email = %s RETURNING id", (email,))
+        row = cur.fetchone()
+        return row[0] if row else None
+
+
+def list_invites(conn):
+    """Every account: id, email, created_at, revoked_at and when they last signed in (None if never)."""
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT u.id, u.email, u.created_at, u.revoked_at,
+                   (SELECT max(e.created_at) FROM user_events e
+                     WHERE e.user_id = u.id AND e.event_type = 'sign_in') AS last_sign_in
+            FROM users u ORDER BY u.id
+            """
+        )
+        return cur.fetchall()
 
 
 def get_return_events(conn, user_id, days=90):
@@ -1716,7 +1784,7 @@ def get_checkin_candidates(conn):
             JOIN postings p ON p.id = up.posting_id
             JOIN companies c ON c.id = p.company_id
             WHERE up.applied AND COALESCE(up.stage, 'waiting') = 'waiting' AND p.status = 'open'
-              AND u.ntfy_topic IS NOT NULL AND up.checkin_pushes < 3
+              AND u.ntfy_topic IS NOT NULL AND u.revoked_at IS NULL AND up.checkin_pushes < 3
             ORDER BY up.user_id, up.posting_id
             """
         )
