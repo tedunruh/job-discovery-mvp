@@ -183,6 +183,10 @@ button.fg-link {
 }
 .fg-input::placeholder { color: var(--fg-color-text-tertiary); }
 .fg-input:focus { border-color: var(--fg-color-action-primary); }
+/* A field that needs fixing: the outline and a sentence under it, never color alone (SC-85). */
+.fg-input[aria-invalid="true"] { border-color: var(--fg-color-signal-attention); box-shadow: inset 0 0 0 1px var(--fg-color-signal-attention); }
+.fg-field-error { margin: 0; padding: 0 var(--fg-space-3); font-size: var(--fg-font-size-md); font-weight: var(--fg-font-weight-medium); text-align: left; }
+.fg-field-error[hidden] { display: none; }
 
 /* ---------- Checkbox ---------- */
 .fg-check {
