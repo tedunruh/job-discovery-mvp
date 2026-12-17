@@ -7,3 +7,9 @@ import os
 BASE_URL = (os.environ.get("DASHBOARD_URL") or "https://www.scoutmypath.com").rstrip("/")
 # The address testers had before. Alerts already on their phones still point at it, so it stays switched on.
 OLD_HOST = "job-discovery-dashboard.onrender.com"
+
+# SC-90: the one switch for payments. On only when PAYMENTS_ENABLED is exactly "on"; unset, empty or anything else
+# is off. Nothing sets it today (not Render, not GitHub Actions), so payments are off everywhere. Read at call time
+# so a test (or a later deploy) sees the current value.
+def payments_enabled():
+    return os.environ.get("PAYMENTS_ENABLED") == "on"
