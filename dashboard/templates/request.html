@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Join the waitlist — Scout</title>
+  {% include "_field_guide_head.html" %}
+  <script src="/field-guide/js/waitlist.js" defer></script>
+  <style>
+    /* SC-81 design: Scout's name on a sage side, the form on the other. Stacked on a narrow screen. */
+    body { display: flex; min-height: 100vh; margin: 0; }
+    .side { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: var(--fg-space-16);
+            background: var(--fg-color-signal-support-subtle); }
+    .mark { font-size: var(--fg-font-size-wordmark); }
+    .main { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: var(--fg-space-12);
+            display: flex; align-items: center; justify-content: center; }
+    .col { width: 100%; max-width: 425px; display: flex; flex-direction: column; gap: var(--fg-space-12); }
+    .col [hidden] { display: none; }
+    .view { display: flex; flex-direction: column; gap: var(--fg-space-12); }
+    .head { display: flex; flex-direction: column; gap: var(--fg-space-4); }
+    .head h1 { margin: 0; font-size: var(--fg-font-size-4xl); }
+    .head .fg-lede { margin: 0; }
+    .form { display: flex; flex-direction: column; gap: var(--fg-space-6); }
+    .alt { margin: 0; font-size: var(--fg-font-size-lg); color: var(--fg-color-text-secondary); text-align: left; overflow-wrap: anywhere; }
+    .alt strong { font-weight: var(--fg-font-weight-demibold); color: var(--fg-color-text-primary); }
+    /* The field only a bot fills: off screen, out of the tab order and hidden from screen readers. */
+    .decoy { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      .side { flex: none; padding: var(--fg-space-6) var(--fg-space-4); }
+      .main { flex: none; padding: var(--fg-space-8) var(--fg-space-4) var(--fg-space-12); }
+      .head h1 { font-size: var(--fg-font-size-3xl); }
+    }
+  </style>
+</head>
+<body class="fg-page">
+  <div class="side">
+    <a class="fg-wordmark mark" href="/login">Scout</a>
+  </div>
+  <main class="main">
+    <div class="col">
+      <div class="view" data-view="form"{% if state == "done" %} hidden{% endif %}>
+        <div class="head">
+          <h1 class="fg-display">Scout is invite only, for now.</h1>
+          <p class="fg-lede">Leave your email and I will let you know when I'm ready for you. Invites go out as I explore more ground.</p>
+        </div>
+        <form class="form" id="waitlist-form" method="post" action="/request-access" novalidate>
+          <div class="fg-field">
+            <label class="fg-label" for="email">Email</label>
+            <input class="fg-input" type="email" id="email" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" maxlength="254"
+                   value="{{ email if state != 'done' else '' }}"{% if state == "invalid" %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+            <p class="fg-field-error" id="email-error" role="alert"{% if state != "invalid" %} hidden{% endif %}>That doesn't look like an email address. Check for a missing @ or a typo.</p>
+          </div>
+          <div class="decoy" aria-hidden="true">
+            <label for="hp_note">Leave this empty</label>
+            <input type="text" id="hp_note" name="hp_note" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true">
+          </div>
+          <p class="fg-message fg-message--attention" role="alert" data-state="limited"{% if state != "limited" %} hidden{% endif %}>Too many requests right now. Try again in a few minutes.</p>
+          <p class="fg-message fg-message--attention" role="alert" data-state="failed"{% if state != "failed" %} hidden{% endif %}>That didn't go through. Your email is still here, so try again in a minute.</p>
+          <button class="fg-button fg-button--primary fg-button--block" type="submit" id="waitlist-button">
+            <span class="fg-spinner" aria-hidden="true" hidden></span>
+            <span class="waitlist-label">Join waitlist</span>
+          </button>
+          <p class="alt">Have an account? <a class="fg-link" href="/login">Sign in</a></p>
+        </form>
+      </div>
+      <div class="view" data-view="done" role="status"{% if state != "done" %} hidden{% endif %}>
+        <div class="head">
+          <h1 class="fg-display" id="done-title" tabindex="-1">Thank you. You're on the list.</h1>
+          <p class="fg-lede">I'm opening Scout a few people at a time so it works well for everyone. I'll email you when your spot is ready.</p>
+        </div>
+        <p class="alt">I'll write to <strong data-email>{{ email }}</strong>. Wrong email? <a class="fg-link" id="waitlist-again" href="/request-access">Use a different one</a></p>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -68,7 +68,9 @@
       justify-content: center;
       padding: var(--fg-space-6) var(--fg-space-12);
       position: relative;
-      overflow: hidden;
+      /* SC-85: the status message and the waitlist line hang below the card, so a short window has to scroll to them. */
+      overflow-x: hidden;
+      overflow-y: auto;
     }
     .card {
       display: flex;
@@ -94,14 +96,20 @@
     }
     .auth .fg-field,
     .auth .fg-button { width: 280px; }
-    .auth-status {
+    .under {
       position: absolute;
       top: 100%;
       left: 0;
       width: 280px;
       margin-top: var(--fg-space-4);
+      padding-bottom: var(--fg-space-4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       z-index: 2;
     }
+    .auth-status { width: 280px; }
+    .auth-status .fg-message:not([hidden]) { margin-bottom: var(--fg-space-4); }
     /* The message tints are see-through, so the route trail showed through on a phone: lay the tint over an opaque
        card fill so the message sits in front of the trail. */
     .auth-status .fg-message { background-color: var(--fg-color-surface-card); }
@@ -110,6 +118,12 @@
     /* The same for the button once it is done or secondary: its fills are see-through too. */
     .auth .fg-button:disabled { background-color: var(--fg-color-surface-card); background-image: linear-gradient(var(--fg-color-action-secondary-fill), var(--fg-color-action-secondary-fill)); }
     .auth .fg-button--secondary:not(:hover) { background-color: var(--fg-color-surface-card); }
+    /* SC-85: the way to the waitlist, under the status area (a message pushes it down, never covers it). Both are out
+       of the flow, so the card, and the route drawn around it, sit where they did. */
+    .join { margin: 0; white-space: nowrap; font-size: var(--fg-font-size-md); color: var(--fg-color-text-secondary); }
+    @media (max-height: 480px) {
+      .card { gap: var(--fg-space-6); }   /* a phone on its side */
+    }
     .msg-title { margin: 0; font-weight: var(--fg-font-weight-demibold); }
     .msg-body { margin: var(--fg-space-1) 0 0; font-size: var(--fg-font-size-md); overflow-wrap: anywhere; }
     .msg-title + .msg-body { margin-top: var(--fg-space-1); }
@@ -126,7 +140,7 @@
        The whole canvas shrinks as one unit, so every element's position relative to every
        other stays exactly as designed at any viewport size - nothing is ever clipped. */
     .route-layer {
-      position: absolute;
+      position: fixed;   /* decoration only: fixed, so it never adds anything to scroll to */
       left: 50%;
       top: 50%;
       pointer-events: none;
@@ -302,6 +316,7 @@
         <svg class="signin-check" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true" hidden><path d="M4 9.4L7.4 12.8L14 5.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="signin-label">{{ 'Send another link' if sent else 'Email me a sign-in link' }}</span>
       </button>
+      <div class="under">
       <div class="auth-status" role="status" aria-live="polite">
         <div class="fg-message fg-message--success" data-state="sent"{% if not sent %} hidden{% endif %}>
           <p class="msg-title">Check your email</p>
@@ -325,6 +340,8 @@
           <p class="msg-body">{{ error }}</p>
         </div>
         {%- endif %}
+      </div>
+      <p class="join">Don't have an account? <a class="fg-link" href="/request-access">Join the waitlist</a></p>
       </div>
     </form>
   </div>

@@ -61,6 +61,7 @@ from dashboard.applications import register as register_applications
 from dashboard.prep import register as register_prep
 from dashboard.profile import register as register_profile_screens
 from dashboard.resume import register as register_resume
+from dashboard.waitlist import register as register_waitlist
 from role_categories import (
     matches_city,
     matches_profile,
@@ -180,6 +181,7 @@ def require_login(view):
 
 register_profile_screens(app, require_login)
 register_resume(app, require_login)
+register_waitlist(app)
 register_prep(app, require_login)
 register_applications(app, require_login)
 
