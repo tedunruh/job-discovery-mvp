@@ -1815,3 +1815,13 @@ no payment SDK in requirements and no provider host or card field in the code). 
 read `early_access`; row counts in users, profiles, postings, events, sessions and links unchanged; the live test (a new account is free; an unknown plan is refused) passed, and so did
 SC-84's live test. `quality_check.py` 644/644 on the same branch, which was then deleted.
 **Not verified:** anything on the deployed site (not merged; medium risk, Ted merges after applying the column to Neon).
+
+### 2026-12-16 — SC-85: request-access page (nightly run; patch only, not merged)
+**What shipped (to a patch).** `/request-access`: a public page that records an email in a new `access_requests` table and nothing else (no link, no account, no email sent). Repeat requests get the same
+answer. At most 30 new addresses an hour across the site; past that the page says to try again later, for listed and unlisted addresses alike (a deliberate flood of the cap could still show whether one address had asked, never who has access). A hidden field catches simple bots. Works without JavaScript.
+The sign-in page gained one line: "Don't have an account? Join the waitlist".
+**Rework count:** 2. The new sign-in line first pushed the route artwork outside the window at 800x600. The fix then let the "Check your email" message cover the link (found by the independent check).
+**Root causes:** the artwork is sized from the sign-in card's height, so anything added to the card moves it; and the line was checked only with no message showing. **Rule:** add to that page out of the card's flow, and look at it with each status message open.
+**Verification:** 823 unit tests (15 new). Schema applied twice to a throwaway local Postgres. A subset of `quality_check.py` (sign-in, waitlist states, page basics, type, artwork, gallery) 82/82 at six sizes.
+**Not verified:** the full `quality_check.py` (it stopped in the phone checks on an empty local database); the real Fraunces font (blocked here); a real phone; anything deployed. The contour-line artwork
+from the design is not built.
