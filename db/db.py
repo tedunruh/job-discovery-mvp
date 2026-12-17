@@ -1833,3 +1833,16 @@ def tailor_usage(conn, user_id):
         )
         mine, spend = cur.fetchone()
     return mine, float(spend)
+
+
+def count_recent_access_requests(conn, minutes):
+    """New requests saved in the last `minutes` (SC-85's site-wide cap)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM access_requests WHERE created_at > now() - make_interval(mins => %s)", (minutes,))
+        return cur.fetchone()[0]
+
+
+def add_access_request(conn, email):
+    """Save one request to join. An address already there is left exactly as it is, whatever its status."""
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO access_requests (email) VALUES (%s) ON CONFLICT (email) DO NOTHING", (email,))

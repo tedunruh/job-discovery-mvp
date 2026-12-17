@@ -538,3 +538,18 @@ DO $$ BEGIN
         ALTER TABLE users ADD CONSTRAINT users_plan_known CHECK (plan IN ('early_access'));
     END IF;
 END $$;
+
+-- ---------------------------------------------------------------------------
+-- SC-85: people asking to join. One row per address; asking again changes nothing. A new table only, nothing existing
+-- is touched. Apply to Neon BEFORE the code (until then the page says the request did not go through).
+--   status      waiting | approved | declined (set by the admin view, SC-87)
+--   decided_at  when it was approved or declined
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS access_requests (
+    id BIGSERIAL PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'approved', 'declined')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    decided_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS access_requests_created_idx ON access_requests (created_at);
