@@ -57,6 +57,41 @@ STYLE_PROPS = ["font-size", "line-height", "font-weight", "color", "display", "p
 STYLE_SELECTORS = [".toolbar", ".fg-filter-pill", ".fg-filter-label", ".fg-filter-value", ".role-count"]
 TOOLBAR_ITEMS = ".toolbar .fg-filter-pill, .toolbar .role-count"
 PHONE_TOOLBAR_ITEMS = ".toolbar .fg-filter-pill, .toolbar .fg-filter-link"   # the count is gone on a phone; Viewed is a pill
+def check_waitlist_states(browser, base):
+    """SC-85: the request-access page. The request is answered by the check itself, so nothing is saved."""
+    for width, height in ((1280, 800), (390, 844)):
+        ctx = browser.new_context(viewport={"width": width, "height": height}, is_mobile=width < 700, has_touch=width < 700)
+        page = ctx.new_page()
+        answers, posted = [], []
+
+        def answer(route):
+            if route.request.method != "POST":
+                return route.continue_()
+            posted.append(route.request.post_data)
+            route.fulfill(status=answers.pop(0), body="x")
+
+        page.route("**/request-access", answer)
+        page.goto(base + "/request-access", wait_until="load")
+        tag = f"[waitlist @{width}]"
+        page.fill("#email", "pat@example")
+        page.click("#waitlist-button")
+        check(page.locator("#email-error").is_visible() and not posted, f"an incomplete email is caught and sends nothing  {tag}")
+        for status, state in ((429, "limited"), (503, "failed")):
+            answers.append(status)
+            page.fill("#email", "quality-check@example.invalid")
+            page.click("#waitlist-button")
+            page.wait_for_selector(f"#waitlist-form [data-state={state}]", state="visible")
+            check(page.input_value("#email") == "quality-check@example.invalid", f"{state}: says so and keeps the email  {tag}")
+        answers.append(200)
+        page.click("#waitlist-button")
+        page.wait_for_selector("[data-view=done]", state="visible")
+        check(page.locator("[data-view=form]").is_hidden(), f"the thank-you replaces the form  {tag}")
+        check_page_basics(page, "/request-access thank-you", width)
+        page.click("#waitlist-again")
+        check(page.locator("[data-view=form]").is_visible() and page.input_value("#email") == "", f"'Use a different one' starts over  {tag}")
+        ctx.close()
+
+
 PHONE_MAX_WIDTH = 680
 PHONE_SIDE_PADDING_PX = 12   # the board's own padding on a phone
 PHONE_FOLD_PX = 640          # content height of a 390pt phone with Safari's toolbar showing (SC-75)
@@ -1871,6 +1906,7 @@ def main():
             check_skills_minimum(ctx, base)
             ctx.close()
             check_signin_states(browser, base)
+            check_waitlist_states(browser, base)
             check_chip_scroll(browser, base, token)
             check_return_ask(browser, base, token)
             check_hide(browser, base, token)
@@ -1886,7 +1922,7 @@ def main():
                 ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
                 ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
                 page = ctx.new_page()
-                for path in ("/login", "/profile", "/", "/field-guide"):
+                for path in ("/login", "/request-access", "/profile", "/", "/field-guide"):
                     # /login redirects nowhere for anonymous *and* signed-in users; the rest need the cookie.
                     page.goto(base + path, wait_until="load")
                     check_page_basics(page, path, w)
