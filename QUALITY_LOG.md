@@ -1802,3 +1802,16 @@ session ends, another person's session and alerts untouched, profile kept, resto
 sessions and links were the same before and after; the collector's recipient list is identical to the old query's; the script's add, remove, refused re-add, restore and unknown-address paths behave
 as written. `quality_check.py` 644/644 on the same branch, which was then deleted.
 **Not verified:** anything on the deployed site (not merged; medium risk, Ted merges); a real sign-in email after the change.
+
+### 2026-12-16 — SC-90: payments built but switched off (overnight agent; PR open, not merged)
+**What shipped (to a PR).** Ted's approved plan (12/8, answers a to e as recommended). `users.plan` column, `NOT NULL DEFAULT 'early_access'` with a check that it is a known
+plan, so every existing and new account is on the free early-access plan. `db.get_user_plan`. One switch: `config.payments_enabled()` is true only when `PAYMENTS_ENABLED` is exactly
+`on`; it is set in no workflow, deploy file or code. `dashboard/billing.py` adds `payments_required`, which answers 404 while the switch is off. No payment route, screen, provider,
+key or price was added. One change from the plan's wording: the switch is a function read at call time, not a constant read at start, so tests and a later deploy see the current value.
+**Rework count:** 0.
+**Verification:** 819 unit tests (11 new in `tests/test_plans.py`: the switch is off for unset, empty, "true", "ON", "on " and others; nothing in the repo sets it; the guard answers
+404 off and 200 on; every app route whose path looks like pay, billing, checkout, plan, subscribe, invoice or card must be guarded (none exist); nine guessed payment paths answer 404;
+no payment SDK in requirements and no provider host or card field in the code). On a throwaway Neon branch of tonight's data: the schema block applied twice (idempotent); all 5 accounts
+read `early_access`; row counts in users, profiles, postings, events, sessions and links unchanged; the live test (a new account is free; an unknown plan is refused) passed, and so did
+SC-84's live test. `quality_check.py` 644/644 on the same branch, which was then deleted.
+**Not verified:** anything on the deployed site (not merged; medium risk, Ted merges after applying the column to Neon).

@@ -1091,6 +1091,19 @@ def restore_user(conn, email):
         return row[0] if row else None
 
 
+PLANS = ("early_access",)
+DEFAULT_PLAN = "early_access"
+
+
+def get_user_plan(conn, user_id):
+    """Which plan this person is on (SC-90). Everyone is on 'early_access' (shown as Free); an account with no row or
+    no value reads as the default."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT plan FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+    return (row[0] if row and row[0] else DEFAULT_PLAN)
+
+
 def list_invites(conn):
     """Every account: id, email, created_at, revoked_at and when they last signed in (None if never)."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

@@ -526,3 +526,15 @@ ALTER TABLE application_stage_log ADD COLUMN IF NOT EXISTS source TEXT NOT NULL 
 -- working, no alerts or check-ins), with every saved thing kept. Empty = has access. Applied to Neon 12/7 before the code.
 -- ---------------------------------------------------------------------------
 ALTER TABLE users ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
+
+-- ---------------------------------------------------------------------------
+-- SC-90: the plan each person is on. Everyone is on the free early-access plan; no prices, provider or limits yet.
+-- Postgres fills existing accounts with the default without rewriting the table. Widen the CHECK when real plans
+-- arrive. Apply to Neon before the code.
+-- ---------------------------------------------------------------------------
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'early_access';
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_plan_known') THEN
+        ALTER TABLE users ADD CONSTRAINT users_plan_known CHECK (plan IN ('early_access'));
+    END IF;
+END $$;
