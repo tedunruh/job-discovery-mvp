@@ -475,7 +475,10 @@
 <label class="fg-button fg-button--{{ variant }}"><input class="fg-visually-hidden" type="file" id="{{ id }}" name="{{ id }}"{% if form %} form="{{ form }}"{% endif %} accept="{{ accept }}">{{ label }}</label>
 {%- endmacro %}
 
-{#- List row: title and meta on the left, a detail (dates) on the right. -#}
+{#- List row: title and meta on the left, a detail (dates) on the right. A call block adds the row's actions after
+    the detail (SC-87: Remove access, Restore), right-aligned, wrapping under the text on a narrow screen:
+        {% call fg.list_row(email, meta, "Has access") %}<button class="fg-button fg-button--secondary">Remove access</button>{% endcall %}
+    Constraint: one or two buttons; a second step (confirm) replaces the row's buttons rather than opening a dialog. -#}
 {% macro list_row(title, meta="", detail="") -%}
 <li class="fg-list-row">
   <div>
@@ -483,6 +486,7 @@
     {%- if meta %}<p class="fg-list-meta">{{ meta }}</p>{% endif %}
   </div>
   {%- if detail %}<p class="fg-list-meta">{{ detail }}</p>{% endif %}
+  {%- if caller is defined %}<div class="fg-list-actions">{{ caller() }}</div>{% endif %}
 </li>
 {%- endmacro %}
 

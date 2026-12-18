@@ -150,7 +150,11 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-90 built (overnight 12/16, PR open, Ted merges):** payments are built switched off. `users.plan` (everyone `early_access`, shown as Free),
   `config.payments_enabled()` (on only when `PAYMENTS_ENABLED` is exactly `on`; set nowhere), `dashboard/billing.py` `payments_required` (404 while off).
   **The column must be applied to Neon before the merge** (the SC-90 block at the end of `db/schema.sql`). Details: `QUALITY_LOG.md`, 2026-12-16.
-- SC-85 (request-access page): built 12/16 by the nightly run as a patch; needs the `access_requests` table on Neon before merge.
+- SC-85 (request-access page): built 12/16 by the nightly run as a patch; needs the `access_requests` table on Neon before merge. Table added 12/17; merged as PR #57.
+- **SC-87a built (overnight 12/17, PR open, Ted merges):** `/admin`, the owner's People page: every account with when it was added and last signed in, Remove access (with a
+  second step) and Restore, using the SC-84 functions. Owner = `users.is_owner`; everyone else, signed in or not, gets the usual 404. POSTs must come from Scout's own address.
+  A People link shows in the owner's header only. **The column must be applied to Neon, and set on Ted's account, before the merge** (the SC-87 block at the end of
+  `db/schema.sql`). SC-87b (the Requests tab) is next. Details: `QUALITY_LOG.md`, 2026-12-17.
 
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);

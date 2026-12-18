@@ -46,6 +46,7 @@ from db.db import (
     get_user_role_categories,
     get_user_skill_cutoff,
     is_onboarded,
+    is_owner,
     log_event,
     log_visit,
     set_applied,
@@ -57,6 +58,7 @@ from dashboard.requirements import queue as queue_reads
 from dashboard.return_ask import choose_asks
 from dashboard.skill_filter import apply_skill_cutoff
 from checkins import question as checkin_question
+from dashboard.admin import register as register_admin
 from dashboard.applications import register as register_applications
 from dashboard.prep import register as register_prep
 from dashboard.profile import register as register_profile_screens
@@ -184,6 +186,7 @@ register_resume(app, require_login)
 register_waitlist(app)
 register_prep(app, require_login)
 register_applications(app, require_login)
+register_admin(app, SESSION_COOKIE)
 
 
 def humanize_posted_at(dt):
@@ -395,6 +398,7 @@ def index():
         applications = get_applications(conn, user_id)
         saved_files = applied_tailorings(conn, user_id)   # SC-72: the tailored files that went with each application
         hidden = get_hidden(conn, user_id)  # SC-59: the jobs they hid (still open), newest first
+        owner = is_owner(conn, user_id)   # SC-87: the People link; last, since a missing column rolls the connection back
     finally:
         conn.close()
 
@@ -490,6 +494,7 @@ def index():
 
     return render_template(
         "index.html",
+        owner=owner,
         tab="applications" if request.args.get("tab") == "applications" else "open",
         postings=shown,
         applications=applications,

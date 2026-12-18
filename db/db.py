@@ -5,6 +5,7 @@ import re
 import secrets
 
 import psycopg2
+import psycopg2.errors
 import psycopg2.extras
 
 from role_categories import skill_phrases, skill_regex
@@ -1089,6 +1090,28 @@ def restore_user(conn, email):
         cur.execute("UPDATE users SET revoked_at = NULL WHERE email = %s RETURNING id", (email,))
         row = cur.fetchone()
         return row[0] if row else None
+
+
+def is_owner(conn, user_id):
+    """Whether this account is Scout's owner (SC-87): users.is_owner is set, and its access has not been removed.
+    Anyone else, and every account while the column is not on the database yet, is not the owner. On that error the
+    connection is rolled back, so call this after any work the caller still needs to commit."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT is_owner FROM users WHERE id = %s AND revoked_at IS NULL", (user_id,))
+            row = cur.fetchone()
+    except psycopg2.errors.UndefinedColumn:
+        conn.rollback()
+        return False
+    return bool(row and row[0] is True)
+
+
+def get_user_email(conn, user_id):
+    """The address on this account, or None if there is no such account."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT email FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+    return row[0] if row else None
 
 
 PLANS = ("early_access",)

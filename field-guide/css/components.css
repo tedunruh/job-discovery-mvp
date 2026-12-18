@@ -1059,6 +1059,14 @@ button.fg-link {
   font-size: var(--fg-font-size-md);
   color: var(--fg-color-text-secondary);
 }
+/* A row's actions (SC-87): after the text, on the right; on a narrow screen they wrap onto their own line. */
+.fg-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fg-space-2);
+  margin-left: auto;
+}
 /* Nothing yet: a dashed rule and placeholder bars where rows will appear. */
 .fg-list-row--placeholder {
   flex-direction: column;

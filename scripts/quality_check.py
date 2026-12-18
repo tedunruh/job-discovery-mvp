@@ -132,6 +132,45 @@ def remove_user():
     conn.close()
 
 
+def set_owner(user_id, on):
+    """SC-87: make the throwaway account the owner (or not) so /admin can be checked, then put it back."""
+    conn = get_conn()
+    with conn.cursor() as cur:
+        cur.execute("UPDATE users SET is_owner = %s WHERE id = %s", (on, user_id))
+    conn.commit()
+    conn.close()
+
+
+def check_admin(browser, base, token, user_id, other_id):
+    """SC-87a: the owner's People page at every size, its confirm step, and that a non-owner gets a 404."""
+    ctx = browser.new_context()
+    ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
+    page = ctx.new_page()
+    check(page.goto(base + "/admin").status == 404, "/admin is not found for a non-owner")
+    ctx.close()
+    set_owner(user_id, True)
+    try:
+        for (w, h) in VIEWPORTS:
+            mobile = w < MOBILE_MAX_WIDTH
+            ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
+            ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
+            page = ctx.new_page()
+            for path in ("/admin", f"/admin?confirm={other_id}"):
+                response = page.goto(base + path, wait_until="load")
+                check(response.status == 200, f"owner opens {path}  [@{w}]", f"status {response.status}")
+                check_page_basics(page, path, w)
+                if w == VIEWPORTS[-1][0]:
+                    check_typefaces(page, path)
+                    check_control_heights(page)
+            people = page.evaluate("document.querySelectorAll('.fg-list-row').length")
+            check(people >= 2, f"/admin lists the accounts  [@{w}]", f"{people} rows")
+            page.goto(base + "/", wait_until="load")
+            check(page.evaluate("!!document.querySelector('a[href=\"/admin\"]')"), f"owner sees the People link  [@{w}]")
+            ctx.close()
+    finally:
+        set_owner(user_id, False)
+
+
 def find_chromium():
     """Prefer Playwright's own pinned build; fall back to any installed headless shell."""
     shells = sorted(glob.glob(os.path.expanduser(
@@ -1888,7 +1927,7 @@ def snapshot_styles(page):
 def main():
     update_baseline = "--update-baseline" in sys.argv
     user_id, token = provision_user()
-    _, setup_token = provision_user(TEST_EMAIL_SETUP, onboarded=False)
+    setup_id, setup_token = provision_user(TEST_EMAIL_SETUP, onboarded=False)
     server = make_server("127.0.0.1", 0, app)
     base = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1916,6 +1955,7 @@ def main():
             check_elevated(browser, base, token)
             check_pay(browser, base, token)
             check_alerts_switch_no_js(browser, base, token)
+            check_admin(browser, base, token, user_id, setup_id)
             header_infos = {}
             for (w, h) in VIEWPORTS:
                 mobile = w < MOBILE_MAX_WIDTH
