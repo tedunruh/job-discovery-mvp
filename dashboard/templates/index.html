@@ -244,9 +244,12 @@
 <body class="fg-page">
   <div class="band" aria-hidden="true">{% include "_topography.svg" %}</div>
   {% call fg.header(current=True) %}
-    <span class="header-wide"><a class="fg-button fg-button--ghost" href="/profile">Role preferences</a>
+    <span class="header-wide">{% if owner %}<a class="fg-button fg-button--ghost" href="/admin">People</a>{% endif %}<a class="fg-button fg-button--ghost" href="/profile">Role preferences</a>
     <form method="post" action="/logout"><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form></span>
     {%- call fg.account("account-menu", "Account: role preferences and sign out") %}
+      {%- if owner %}
+      <a class="fg-menu-item" role="menuitem" href="/admin">People</a>
+      {%- endif %}
       <a class="fg-menu-item" role="menuitem" href="/profile">Role preferences</a>
       <form role="none" method="post" action="/logout"><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>
     {%- endcall %}

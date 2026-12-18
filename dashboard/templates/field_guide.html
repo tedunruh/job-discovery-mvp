@@ -933,10 +933,12 @@
     <div>
       <h3>List rows</h3>
       <p class="spec-use">Use for short records: work history, a preview of roles. Placeholder rows hold the shape until there's data; the empty line says what to do.</p>
-      <code class="spec-code">{% raw %}ul.fg-list &gt; {{ fg.list_row(title, meta, detail) }}{% endraw %} · .fg-list-row--placeholder · .fg-list-empty</code>
+      <code class="spec-code">{% raw %}ul.fg-list &gt; {{ fg.list_row(title, meta, detail) }}{% endraw %} · call block → .fg-list-actions · .fg-list-row--placeholder · .fg-list-empty</code>
     </div>
     <div class="states">
       <div class="state state--wide"><span class="state-label">Rows</span><ul class="fg-list" style="width: 100%">{{ fg.list_row("Senior Product Designer", "Northwind Health", "2021 to now") }}{{ fg.list_row("Product Designer", "Fieldstone", "2018 to 2021") }}</ul></div>
+      <div class="state state--wide"><span class="state-label">With actions</span><ul class="fg-list" style="width: 100%">{% call fg.list_row("pat@example.com", "Added Dec 7, 2026 · Last sign-in Dec 16", "Has access") %}<button class="fg-button fg-button--secondary" type="button">Remove access</button>{% endcall %}{% call fg.list_row("sam@example.com", "Added Dec 1, 2026 · Never signed in", "Removed Dec 10") %}<button class="fg-button fg-button--secondary" type="button">Restore</button>{% endcall %}</ul></div>
+      <div class="state state--wide"><span class="state-label">Confirm step</span><ul class="fg-list" style="width: 100%">{% call fg.list_row("pat@example.com", "Remove access for pat@example.com? They are signed out everywhere and stop getting alerts. Their data is kept.") %}<button class="fg-button fg-button--primary" type="button">Remove</button><a class="fg-button fg-button--ghost" href="#">Cancel</a>{% endcall %}</ul></div>
       <div class="state state--wide"><span class="state-label">Placeholder</span><ul class="fg-list" style="width: 100%">{{ fg.list_placeholder() }}{{ fg.list_placeholder("50%", "70%") }}</ul></div>
       <div class="state state--wide"><span class="state-label">Empty</span><p class="fg-list-empty" style="width: 100%">Nothing here yet. You can add roles now or come back later.</p></div>
     </div>

@@ -553,3 +553,11 @@ CREATE TABLE IF NOT EXISTS access_requests (
     decided_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS access_requests_created_idx ON access_requests (created_at);
+
+-- ---------------------------------------------------------------------------
+-- SC-87: the owner. One yes/no flag on an account; only an owner whose access has not been removed can open /admin.
+-- Every account starts false. Apply to Neon BEFORE the code, then set it on the owner's own account by hand:
+--   UPDATE users SET is_owner = true WHERE email = '<the owner''s address>';
+-- Until the column exists the code treats everyone as not the owner (/admin answers 404 for all).
+-- ---------------------------------------------------------------------------
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT false;
