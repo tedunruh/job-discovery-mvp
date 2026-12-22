@@ -1,13 +1,12 @@
 name: Collect job postings
 
 on:
-  # GitHub's own schedule trigger is unreliable at sub-hourly intervals - it gets
-  # silently deprioritized and delayed (observed 2-6 hour gaps in practice despite
-  # this being set to run every 30 min). The real 30-min cadence comes from an
-  # external cron (cron-job.org) calling workflow_dispatch via the GitHub API
-  # instead. This schedule is kept only as a low-frequency fallback.
+  # SC-105: GitHub's own timer starts the collector every 15 minutes, off the top of the hour where it is
+  # most crowded. It is best effort: when this asked for every 30 minutes (9/2026) the real gaps were 2 to 6
+  # hours, so check the run history before relying on it. An outside timer may still start runs through
+  # workflow_dispatch; the concurrency group below keeps them from overlapping.
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch: {}
 
 # The collector reads this workflow's own recent runs (scheduler/crash_alerts.py) so a stretch of crashes sends one
