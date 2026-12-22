@@ -1,0 +1,48 @@
+{% import "_fg.html" as fg %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>People — Scout</title>
+  {% include "_field_guide_head.html" %}
+  <style>
+    body.fg-page { display: flex; flex-direction: column; min-height: 100vh; }
+    .admin-main { flex: 1; padding-bottom: var(--fg-space-8); }
+    .admin-main > .fg-intro,
+    .admin-main > .fg-message { margin-bottom: var(--fg-space-6); }
+    .admin-main .fg-list-title { overflow-wrap: anywhere; }
+    .admin-main form { display: contents; }
+  </style>
+</head>
+<body class="fg-page">
+  <main class="fg-shell admin-main">
+    {% call fg.header() %}<a class="fg-button fg-button--ghost" href="/">Back to dashboard</a>{% endcall %}
+    {{ fg.intro("People", "Everyone with an account. Removing someone signs them out everywhere and stops their alerts; their data is kept, and Restore brings it all back.") }}
+    {%- if message %}
+    <p class="fg-message fg-message--success" role="status">{{ message }}</p>
+    {%- endif %}
+    <ul class="fg-list" aria-label="People">
+      {%- for p in people %}
+        {%- if confirm == p.id and not p.me and not p.revoked_at %}
+        {% call fg.list_row(p.email, "Remove access for " ~ p.email ~ "? They are signed out everywhere and stop getting alerts. Their data is kept.") %}
+          <form method="post" action="/admin/people/{{ p.id }}/remove"><button class="fg-button fg-button--primary" type="submit">Remove</button></form>
+          <a class="fg-button fg-button--ghost" href="/admin">Cancel</a>
+        {% endcall %}
+        {%- elif p.me %}
+        {{ fg.list_row(p.email ~ " (you)", p.meta, p.detail) }}
+        {%- elif p.revoked_at %}
+        {% call fg.list_row(p.email, p.meta, p.detail) %}
+          <form method="post" action="/admin/people/{{ p.id }}/restore"><button class="fg-button fg-button--secondary" type="submit">Restore</button></form>
+        {% endcall %}
+        {%- else %}
+        {% call fg.list_row(p.email, p.meta, p.detail) %}
+          <a class="fg-button fg-button--secondary" href="/admin?confirm={{ p.id }}">Remove access</a>
+        {% endcall %}
+        {%- endif %}
+      {%- else %}
+      <li class="fg-list-empty">No accounts yet.</li>
+      {%- endfor %}
+    </ul>
+  </main>
+</body>
+</html>

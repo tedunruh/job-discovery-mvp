@@ -1825,3 +1825,18 @@ The sign-in page gained one line: "Don't have an account? Join the waitlist".
 **Verification:** 823 unit tests (15 new). Schema applied twice to a throwaway local Postgres. A subset of `quality_check.py` (sign-in, waitlist states, page basics, type, artwork, gallery) 82/82 at six sizes.
 **Not verified:** the full `quality_check.py` (it stopped in the phone checks on an empty local database); the real Fraunces font (blocked here); a real phone; anything deployed. The contour-line artwork
 from the design is not built.
+
+### 2026-12-17 — SC-87a: the owner's People page (overnight agent, local run; PR open, not merged)
+**What shipped (to a PR).** `/admin` (`dashboard/admin.py`, `admin.html`): every account with when it was added, when it last signed in and whether it has access; Remove access asks
+a second time on the same row, then calls SC-84's `remove_user` (sessions end, unused links stop, no alerts, data kept); Restore calls `restore_user`. The owner is `users.is_owner`
+(new column, default false) on an account that has not been removed; everyone else, signed in or not, gets the same 404 as a made-up address, on every route. Every POST must carry an
+Origin from Scout's own address (403 otherwise). The owner cannot remove themselves; the server re-reads the address from the row id. A People link shows in the owner's header (wide
+screen) and account menu (phone) only. If the column is missing, `is_owner` answers false, so merging early hides the page rather than breaking the dashboard. `fg.list_row` gained an
+optional actions slot (`.fg-list-actions`), with two new gallery states (with actions, confirm step). `quality_check.py` now opens `/admin` as a stand-in owner at every size.
+**Rework count:** 0.
+**Duplicate build:** a second nightly run (in a Claude project, no GitHub access) built the whole of SC-87 at the same time and saved it as a patch. Two copies of the same scheduled
+task ran at once. Ted picks one; see the 12/17 report.
+**Verification:** 856 unit tests (22 new in `tests/test_admin.py`, including a live test on a throwaway Neon branch: the flag defaults to false, only the flagged account passes, a removed
+owner fails). SC-84's live test passes on the same branch. The SC-87 column applied twice there with no error; all 5 accounts read false.
+**Not verified:** the full `quality_check.py`: the first attempt stopped when the Mac slept, and the second stalled on a dropped database connection at its first page, so neither
+produced a total (counted as not run). The Requests tab (SC-87b). Anything deployed.
