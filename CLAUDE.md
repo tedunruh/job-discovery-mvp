@@ -58,7 +58,7 @@ them on a Flask dashboard, and sends per-person push alerts through ntfy. Invite
 Sprint history, incidents and open items: `docs/SPRINTS.md`. Process lessons: `QUALITY_LOG.md`.
 
 **Where things run**
-- **Collector:** GitHub Actions `collect.yml`, dispatched every 15 min by cron-job.org, runs
+- **Collector:** GitHub Actions `collect.yml`, scheduled by GitHub every 15 min (best effort, it can run late; SC-105), runs
   `scheduler/run_collectors.py`. Public repo = free minutes. A run takes ~6-10 min; one at a
   time (concurrency group, 25 min timeout).
 - **Dashboard:** Render free web service. It sleeps after 15 idle minutes;

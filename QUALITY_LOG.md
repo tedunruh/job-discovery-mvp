@@ -1840,3 +1840,9 @@ task ran at once. Ted picks one; see the 12/17 report.
 owner fails). SC-84's live test passes on the same branch. The SC-87 column applied twice there with no error; all 5 accounts read false.
 **Not verified:** the full `quality_check.py`: the first attempt stopped when the Mac slept, and the second stalled on a dropped database connection at its first page, so neither
 produced a total (counted as not run). The Requests tab (SC-87b). Anything deployed.
+
+### 2026-12-22 — SC-105: GitHub's timer starts the collector (pull request; not merged)
+**What shipped (to a PR).** `collect.yml` asks GitHub for a run every 15 minutes (at :07, :22, :37, :52) in place of the 6-hour backup. The outside timer stopped calling after 1 PM Central on 12/20.
+**Rework count:** 0.
+**Known risk:** this was tried before. With `*/30` from 9/17 to 9/21 the gaps between scheduled runs ran about 2 to 6 hours (commit c6c7335). The card asks for 20 minutes or less; only the run history after merge can say whether GitHub does better now.
+**Verification:** unit tests. `quality_check.py` not run: no screen changed, and it creates a test account in the database it is pointed at.
