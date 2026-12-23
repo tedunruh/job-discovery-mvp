@@ -61,7 +61,8 @@ NOT_BOARDS = {
     "search", "company", "companies", "jobs.rss", "feed", "u", "new", "docs", "support", "blog", "health",
     "oauth", "auth", "images", "img", "js", "css", "fonts", "widget", "app", "apply", "board", "boards",
 }
-SLUG_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+# Spaces are allowed inside a name, not at its ends (SC-102): Ashby has boards like "Zero Homes" (Zero%20Homes in the URL).
+SLUG_OK = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,61}[A-Za-z0-9._-])?\Z")
 
 # Per-host concurrency while validating (kept modest on purpose)
 WORKERS = {"greenhouse": 6, "lever": 4, "ashby": 5, "workable": 3, "rippling": 4, "workday": 3}
