@@ -1846,3 +1846,12 @@ produced a total (counted as not run). The Requests tab (SC-87b). Anything deplo
 **Rework count:** 0.
 **Known risk:** this was tried before. With `*/30` from 9/17 to 9/21 the gaps between scheduled runs ran about 2 to 6 hours (commit c6c7335). The card asks for 20 minutes or less; only the run history after merge can say whether GitHub does better now.
 **Verification:** unit tests. `quality_check.py` not run: no screen changed, and it creates a test account in the database it is pointed at.
+
+### 2026-12-22 — SC-102: board discovery keeps names with spaces (overnight agent)
+**What shipped.** `scripts/discover_boards.py` dropped any board name containing a space, so an Ashby board like "The Browser Company" was never listed. Spaces are now allowed inside a name, not at its ends;
+the 63-character limit is unchanged. A trailing newline, which the old pattern let through, is now refused. The script is run by hand and never writes to the database; the collector is unchanged.
+**Rework count:** 0.
+**Found on the way:** the space was not why Zero Homes was missing. Ashby answers 404 for "Zero Homes" and 200 for `zerohomes`. Reejig is `reejig`. Both still have to be added to the company list.
+**Verification:** 862 unit tests (6 new in `tests/test_discover_boards.py`; 2 of them fail on the old pattern). A real board with a space answers through the collector's address form (The Browser Company, 200).
+My first run "without the fix" was not one (a failed `git stash` left the fix in place); redone from the committed file.
+**Not verified:** a full discovery run, and how many boards have spaces: Common Crawl's index answered 503 and 504. `quality_check.py` not run: no screen or deployed code changed.

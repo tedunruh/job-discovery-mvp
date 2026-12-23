@@ -155,6 +155,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
   second step) and Restore, using the SC-84 functions. Owner = `users.is_owner`; everyone else, signed in or not, gets the usual 404. POSTs must come from Scout's own address.
   A People link shows in the owner's header only. **The column must be applied to Neon, and set on Ted's account, before the merge** (the SC-87 block at the end of
   `db/schema.sql`). SC-87b (the Requests tab) is next. Details: `QUALITY_LOG.md`, 2026-12-17.
+- **SC-102, code half (overnight 12/22):** board discovery keeps names with spaces. Still to do: add `zerohomes` and `reejig` to the company list (a production write).
 
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
