@@ -1863,5 +1863,7 @@ and Remove access / Restore answer "not found" when no account matched instead o
 **Rework count:** 1 (the gap shipped in PR #58 and was already known when it merged).
 **Root cause:** the first tests used only the methods the routes accept; the framework answers the others itself, before the owner check. **Rule:** a page that must look absent is compared with a made-up
 address for every method, headers included (`NoMethodGivesItAway` in `tests/test_admin.py`; `quality_check.py` checks OPTIONS and PUT in the running app).
-**Verification:** 866 unit tests (4 new). The live owner-flag test on a throwaway Neon branch. The full `quality_check.py`: result pending when this was committed.
-**Not verified:** the deployed site; the Requests tab (SC-87b) is not built.
+**Verification:** 866 unit tests (4 new). The live owner-flag test on a throwaway Neon branch. Only the `/admin` section of `quality_check.py` (six sizes, on the same branch): 57/57.
+**Not verified:** the full `quality_check.py`: two attempts, no total (counted as not run). Each stopped when one database connection hung for minutes; in a separate test, 1 connection in 60 hung for 13
+minutes while the rest took about 0.3 seconds. This also stopped the 12/17 run, so the check needs a time limit on its connections before it can be relied on at night. Also not verified: the deployed
+site. The Requests tab (SC-87b) is not built.
