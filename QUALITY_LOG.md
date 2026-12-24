@@ -1855,3 +1855,13 @@ the 63-character limit is unchanged. A trailing newline, which the old pattern l
 **Verification:** 862 unit tests (6 new in `tests/test_discover_boards.py`; 2 of them fail on the old pattern). A real board with a space answers through the collector's address form (The Browser Company, 200).
 My first run "without the fix" was not one (a failed `git stash` left the fix in place); redone from the committed file.
 **Not verified:** a full discovery run, and how many boards have spaces: Common Crawl's index answered 503 and 504. `quality_check.py` not run: no screen or deployed code changed.
+
+### 2026-12-23 — SC-87: the People page no longer gives itself away (overnight agent; PR open, Ted merges)
+**What shipped (to a PR).** `/admin` answered OPTIONS with 200 and sent a wrong method to the dashboard, so an outsider could tell it exists. Now every method on every `/admin` address gives a visitor
+who is not the owner exactly what a made-up address gives: same status, body and headers. Also: a refused visitor's session is no longer renewed there (the new cookie on the "not found" was a third tell),
+and Remove access / Restore answer "not found" when no account matched instead of saying it worked. Other pages still send a wrong method to the dashboard.
+**Rework count:** 1 (the gap shipped in PR #58 and was already known when it merged).
+**Root cause:** the first tests used only the methods the routes accept; the framework answers the others itself, before the owner check. **Rule:** a page that must look absent is compared with a made-up
+address for every method, headers included (`NoMethodGivesItAway` in `tests/test_admin.py`; `quality_check.py` checks OPTIONS and PUT in the running app).
+**Verification:** 866 unit tests (4 new). The live owner-flag test on a throwaway Neon branch. The full `quality_check.py`: result pending when this was committed.
+**Not verified:** the deployed site; the Requests tab (SC-87b) is not built.

@@ -147,6 +147,10 @@ def check_admin(browser, base, token, user_id, other_id):
     ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
     page = ctx.new_page()
     check(page.goto(base + "/admin").status == 404, "/admin is not found for a non-owner")
+    for method in ("OPTIONS", "PUT"):
+        made_up, admin = (ctx.request.fetch(base + p, method=method, max_redirects=0) for p in ("/no-such-page", "/admin"))
+        check((admin.status, admin.text()) == (made_up.status, made_up.text()) and admin.status == 404,
+              f"{method} on /admin answers like a made-up address", f"status {admin.status}")
     ctx.close()
     set_owner(user_id, True)
     try:

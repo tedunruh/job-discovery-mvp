@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from flask import Flask, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from werkzeug.exceptions import NotFound
 
 import config
 from dashboard.auth import (
@@ -58,7 +59,7 @@ from dashboard.requirements import queue as queue_reads
 from dashboard.return_ask import choose_asks
 from dashboard.skill_filter import apply_skill_cutoff
 from checkins import question as checkin_question
-from dashboard.admin import register as register_admin
+from dashboard.admin import is_admin_path, register as register_admin
 from dashboard.applications import register as register_applications
 from dashboard.prep import register as register_prep
 from dashboard.profile import register as register_profile_screens
@@ -156,7 +157,10 @@ def _field_guide_tokens():
 def method_not_allowed(_error):
     """A POST-only URL requested as a plain page load. The usual cause is Render's
     wake-up page replaying an interrupted form submit as a GET. Send people to
-    the dashboard (or sign-in) instead of a bare error page."""
+    the dashboard (or sign-in) instead of a bare error page. The owner's page is
+    the exception: there it is the same "not found" as a made-up address (SC-87)."""
+    if is_admin_path(request.path):
+        return NotFound().get_response()
     return redirect(url_for("index"))
 
 
