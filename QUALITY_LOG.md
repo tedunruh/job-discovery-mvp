@@ -1857,13 +1857,15 @@ My first run "without the fix" was not one (a failed `git stash` left the fix in
 **Not verified:** a full discovery run, and how many boards have spaces: Common Crawl's index answered 503 and 504. `quality_check.py` not run: no screen or deployed code changed.
 
 ### 2026-12-23 — SC-87: the People page no longer gives itself away (overnight agent; PR open, Ted merges)
-**What shipped (to a PR).** `/admin` answered OPTIONS with 200 and sent a wrong method to the dashboard, so an outsider could tell it exists. Now every method on every `/admin` address gives a visitor
-who is not the owner exactly what a made-up address gives: same status, body and headers. Also: a refused visitor's session is no longer renewed there (the new cookie on the "not found" was a third tell),
+**What shipped (to a PR).** `/admin` answered OPTIONS with 200 and sent a wrong method to the dashboard, so an outsider could tell it exists. Now every method gives a visitor
+who is not the owner exactly what a made-up address gives (same status, body and headers), except the doubled-slash case below. Also: a refused visitor's session is no longer renewed there (the new cookie on the "not found" was a third tell),
 and Remove access / Restore answer "not found" when no account matched instead of saying it worked. Other pages still send a wrong method to the dashboard.
 **Rework count:** 1 (the gap shipped in PR #58 and was already known when it merged).
 **Root cause:** the first tests used only the methods the routes accept; the framework answers the others itself, before the owner check. **Rule:** a page that must look absent is compared with a made-up
 address for every method, headers included (`NoMethodGivesItAway` in `tests/test_admin.py`; `quality_check.py` checks OPTIONS and PUT in the running app).
 **Verification:** 866 unit tests (4 new). The live owner-flag test on a throwaway Neon branch. Only the `/admin` section of `quality_check.py` (six sizes, on the same branch): 57/57.
+**Independent check: FAILED on "nobody else can tell the page exists".** A POST with a doubled slash (`/admin//people/2/remove`) is redirected to the tidy address (308) before the owner check runs; a
+made-up address gives 404. Nothing can be opened or changed that way. Not fixed the same night, per the run rules. Fix the checker tried: `merge_slashes=False` on the admin routes, plus that address in the test.
 **Not verified:** the full `quality_check.py`: two attempts, no total (counted as not run). Each stopped when one database connection hung for minutes; in a separate test, 1 connection in 60 hung for 13
 minutes while the rest took about 0.3 seconds. This also stopped the 12/17 run, so the check needs a time limit on its connections before it can be relied on at night. Also not verified: the deployed
 site. The Requests tab (SC-87b) is not built.
