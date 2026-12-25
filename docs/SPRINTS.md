@@ -155,6 +155,8 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
   second step) and Restore, using the SC-84 functions. Owner = `users.is_owner`; everyone else, signed in or not, gets the usual 404. POSTs must come from Scout's own address.
   A People link shows in the owner's header only. **The column must be applied to Neon, and set on Ted's account, before the merge** (the SC-87 block at the end of
   `db/schema.sql`). SC-87b (the Requests tab) is next. Details: `QUALITY_LOG.md`, 2026-12-17.
+- **SC-87 follow-up (overnight 12/23 and 12/24, PR #61 open, Ted merges):** `/admin` answers every method and doubled slashes like a made-up address for anyone but the owner. PR #58 is live, but the `is_owner` column is
+  still not on Neon, so nobody can open the page yet.
 - **SC-102, code half (overnight 12/22):** board discovery keeps names with spaces. Still to do: add `zerohomes` and `reejig` to the company list (a production write).
 
 ## Open items for the next sprint
