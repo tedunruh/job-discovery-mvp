@@ -1869,3 +1869,19 @@ made-up address gives 404. Nothing can be opened or changed that way. Not fixed 
 **Not verified:** the full `quality_check.py`: two attempts, no total (counted as not run). Each stopped when one database connection hung for minutes; in a separate test, 1 connection in 60 hung for 13
 minutes while the rest took about 0.3 seconds. This also stopped the 12/17 run, so the check needs a time limit on its connections before it can be relied on at night. Also not verified: the deployed
 site. The Requests tab (SC-87b) is not built.
+
+### 2026-12-24 — SC-87: the doubled-slash tell is closed (overnight agent; same PR #61, Ted merges)
+**What shipped (to the PR).** `/admin//people/2/remove` now answers like a made-up address. The admin routes set `merge_slashes=False`, so the framework no longer sends a tidying redirect
+before the owner check; the wrong-method answer also recognizes an `/admin` address however its slashes are doubled.
+**Rework count:** 2 on hiding the page (OPTIONS and wrong methods, then doubled slashes).
+**Root cause:** the 12/23 test tried every method but only tidy addresses. The framework answers odd addresses itself too. **Rule:** a page that must look absent is compared with a made-up address for odd
+spellings of the address as well as every method (`NoMethodGivesItAway` in `tests/test_admin.py`; `quality_check.py` posts a doubled slash in the running app).
+**Verification:** 866 unit tests, 3 skipped; the new addresses fail on the old code. The live owner-flag and invite tests on a throwaway Neon branch. A one-off probe of 3,976 method and address
+combinations (doubled and encoded slashes, signed out and as a non-owner) against the same made-up addresses: no difference, nothing changed.
+The `/admin` section of `quality_check.py` on the same branch: 58/58.
+**Independent check: FAILED again on "nobody else can tell the page exists".** A WebSocket-style request (`Upgrade: websocket`) to `/admin` gets 400; a made-up address gets 404. The framework raises it
+while routing, before the owner check. Also, a database error in the owner check answers 500, not 404. Nothing can be opened or changed either way. Not fixed the same night, per the run rules.
+**Lesson:** three nights have each closed one tell and found another. Either refuse non-owners in one place before routing, or drop the goal: the repo is public, so the page's address is already readable in the code.
+**Not verified:** the full `quality_check.py`: two attempts, no total (counted as not run). **The real cause, and a correction to the 12/23 entry:** the Mac was asleep, not the database hanging. The power log shows
+it sleeping 11 times between 10:00 and 10:50 PM with the lid closed on battery, and in one test two separate connections froze for the same 157.6 seconds at the same moment. It also slept during the 12/23 run. A connection time limit would
+not fix that. **Rule:** before blaming the network for a stalled night check, read `pmset -g log`. Also not verified: the deployed site.
