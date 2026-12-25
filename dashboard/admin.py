@@ -2,9 +2,11 @@
 
 Only the owner can open it: an account with users.is_owner set whose access has not been removed. Everyone else,
 signed in or not, gets the same "not found" as an address that does not exist, so the page does not reveal itself:
-that includes OPTIONS and any wrong method, which Flask would otherwise answer in a way that shows the page is there.
+that includes OPTIONS, any wrong method and an address with doubled slashes, which Flask would otherwise answer in a
+way that shows the page is there.
 Every POST must also come from Scout's own address (the Origin header), a second guard on top of the cookie's
 SameSite=Lax. Remove and restore call the same functions as scripts/invite.py (SC-84). The Requests tab is SC-87b."""
+import re
 from functools import wraps
 from urllib.parse import urlsplit
 
@@ -43,7 +45,9 @@ def describe(row):
 
 
 def is_admin_path(path):
-    """Whether this address belongs to the owner's page (used by the app's wrong-method answer)."""
+    """Whether this address belongs to the owner's page, however its slashes are doubled (used by the app's
+    wrong-method answer)."""
+    path = re.sub("/+", "/", path)
     return path == PREFIX or path.startswith(PREFIX + "/")
 
 
@@ -91,7 +95,7 @@ def owner_required(session_cookie):
 def register(app, session_cookie):
     owner_only = owner_required(session_cookie)
 
-    @app.route(PREFIX, provide_automatic_options=False)
+    @app.route(PREFIX, provide_automatic_options=False, merge_slashes=False)
     @owner_only
     def admin():
         conn = get_conn()
@@ -110,7 +114,7 @@ def register(app, session_cookie):
         message = DONE_MESSAGES[done].format(email=email) if done in DONE_MESSAGES and email else None
         return render_template("admin.html", people=people, confirm=confirm, message=message)
 
-    @app.route("/admin/people/<int:user_id>/remove", methods=["POST"], provide_automatic_options=False)
+    @app.route("/admin/people/<int:user_id>/remove", methods=["POST"], provide_automatic_options=False, merge_slashes=False)
     @owner_only
     def admin_remove(user_id):
         if user_id == g.user_id:
@@ -127,7 +131,7 @@ def register(app, session_cookie):
             conn.close()
         return redirect(url_for("admin", done="removed", id=user_id))
 
-    @app.route("/admin/people/<int:user_id>/restore", methods=["POST"], provide_automatic_options=False)
+    @app.route("/admin/people/<int:user_id>/restore", methods=["POST"], provide_automatic_options=False, merge_slashes=False)
     @owner_only
     def admin_restore(user_id):
         conn = get_conn()

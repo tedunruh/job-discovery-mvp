@@ -128,7 +128,10 @@ class NoMethodGivesItAway(Base):
     """SC-87: whatever the method, and whoever asks, /admin answers exactly like an address that does not exist."""
     METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND"]
     PATHS = ["/admin", "/admin/", "/admin/people", f"/admin/people/{PAT}/remove", f"/admin/people/{SAM}/restore",
-             "/admin/people/99/remove"]
+             "/admin/people/99/remove",
+             # doubled slashes: the framework tidies these with a redirect before the owner check runs
+             "/admin//", f"/admin//people/{PAT}/remove", f"/admin/people//{SAM}/restore", f"/admin/people/{PAT}//remove",
+             f"/admin///people/{PAT}/remove"]
 
     def answer(self, token, method, path):
         response = self.client(token).open(path, method=method, headers=ORIGIN)
