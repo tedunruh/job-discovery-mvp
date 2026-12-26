@@ -1,6 +1,6 @@
 """Ted's ten benchmark roles (SC-103): is each company's board listed, was the role collected, and would a filter hide it?
 
-    python scripts/benchmark_check.py               # filters: the settings a new person starts with
+    python scripts/benchmark_check.py               # filters: the default design titles, remote in the US
     python scripts/benchmark_check.py --user 1      # filters: that person's saved settings (users.id)
 
 Read-only: the database session refuses writes. It asks no job site anything, so "not collected" means Scout never
@@ -25,6 +25,7 @@ from role_categories import (  # noqa: E402
 )
 
 TARGET = timedelta(hours=4)
+POSTED_DEFAULT = timedelta(days=7)  # the dashboard's Posted filter until a person changes it (DEFAULT_RANGE in dashboard/app.py)
 SINCE = datetime(2026, 12, 1, tzinfo=timezone.utc)  # the roles went up around 12/15; older roles of the same title are not them
 CENTRAL = ZoneInfo("America/Chicago")
 
@@ -91,15 +92,24 @@ def hidden_by(role, settings):
     return rules
 
 
-def lag_line(posted, first_seen):
+def lag_line(posted, first_seen, site=None):
     if posted is None:
         return "the board gives no posting time"
+    if site == "workday":
+        return "unknown: Workday gives a day, not a time"
+    if posted == first_seen:  # a board's first scan copies the posting time (db.upsert_postings, backfill)
+        return "unknown: it was picked up by a first scan or a re-scan, which records the posting time instead"
     lag = first_seen - posted
     if lag < timedelta(0):
         return "posting time is later than the first sighting, so it was reposted; no delay can be worked out"
     minutes = int(lag.total_seconds() // 60)
     took = f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
     return f"stored {took} after posting ({'within' if lag <= TARGET else 'OVER'} 4 hours)"
+
+
+def age_note(first_seen, now):
+    """Said beside "shown": the Posted filter drops every role in time, so it is not counted as hiding this one."""
+    return " (now past the Posted filter's default week, so not on the default list today)" if now - first_seen > POSTED_DEFAULT else ""
 
 
 def when(moment):
@@ -133,7 +143,7 @@ def find_roles(cur, company_id, words, user_id):
         "SELECT p.id, p.title, p.location, p.remote_type, p.status, p.ats_posted_at, p.first_seen_at,"
         "       up.applied, up.hidden_at"
         " FROM postings p LEFT JOIN user_postings up ON up.posting_id = p.id AND up.user_id = %s"
-        " WHERE p.company_id = %s AND p.first_seen_at >= %s ORDER BY p.first_seen_at", (user_id, company_id, SINCE))
+        " WHERE p.company_id = %s ORDER BY p.first_seen_at", (user_id, company_id))
     return [r for r in cur.fetchall() if is_the_role(r["title"], words)]
 
 
@@ -145,9 +155,10 @@ def main():
     load_dotenv(".env.local")  # here, not at import, so the tests never load it
     conn = get_conn()
     conn.set_session(readonly=True)
+    now = datetime.now(timezone.utc)
     listed_n = collected_n = shown_n = 0
-    whose = f"user {args.user}'s saved settings" if args.user is not None else "the settings a new person starts with"
-    print(f"Benchmark check, {when(datetime.now(timezone.utc))} Central. Filters: {whose}.\n")
+    whose = f"user {args.user}'s saved settings" if args.user is not None else "the default design titles, remote in the US"
+    print(f"Benchmark check, {when(now)} Central. Filters: {whose}.\n")
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         settings = load_settings(conn, args.user)
         for company, site, identifier, words, role_name in BENCHMARK:
@@ -155,9 +166,14 @@ def main():
             line, listed = board_line(board, identifier)
             listed_n += board is not None
             print(f"{company}: {role_name}\n  Board: {line}")
-            roles = find_roles(cur, board["id"], words, args.user) if board else []
+            found = find_roles(cur, board["id"], words, args.user) if board else []
+            roles = [r for r in found if r["first_seen_at"] >= SINCE]
+            older = [r for r in found if r["first_seen_at"] < SINCE and r["status"] == "open"]
             if not roles:
-                print(f"  Role: not collected. {why_not_collected(board, listed)}\n")
+                print(f"  Role: not collected. {why_not_collected(board, listed)}")
+                for role in older:
+                    print(f"    An older open role has this title (stored {when(role['first_seen_at'])}, {role['location'] or 'no location'}); it may or may not be the one")
+                print()
                 continue
             collected_n += 1
             any_shown = False
@@ -167,12 +183,12 @@ def main():
                     rules.append("minimum skills")
                 any_shown |= not rules
                 print(f"  Role: collected {when(role['first_seen_at'])}, \"{role['title'].strip()}\", {role['location'] or 'no location'}")
-                print(f"    Time: {lag_line(role['ats_posted_at'], role['first_seen_at'])}")
-                print(f"    Filters: {'hidden by ' + '; '.join(rules) if rules else 'shown'}")
+                print(f"    Time: {lag_line(role['ats_posted_at'], role['first_seen_at'], site)}")
+                print(f"    Filters: {'hidden by ' + '; '.join(rules) if rules else 'shown' + age_note(role['first_seen_at'], now)}")
             shown_n += any_shown
             print()
     conn.close()
-    print(f"Of {len(BENCHMARK)}: {listed_n} boards listed, {collected_n} roles collected, {shown_n} shown.")
+    print(f"Of {len(BENCHMARK)}: {listed_n} boards listed, {collected_n} roles collected, {shown_n} not hidden by a setting.")
     print("Not counted as hidden: the Posted filter (a week unless changed), which drops any role as it ages. Posting times come from the board, and a repost resets them.")
 
 

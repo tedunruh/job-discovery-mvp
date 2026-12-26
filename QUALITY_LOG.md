@@ -1858,8 +1858,8 @@ My first run "without the fix" was not one (a failed `git stash` left the fix in
 
 ### 2026-12-25 — SC-103: benchmark check (overnight agent)
 **What shipped.** `scripts/benchmark_check.py`: for each of the ten benchmark roles, whether the company's board is listed, whether the role was collected and how long after posting, and which filter hides it.
-It uses the dashboard's own matching functions, with a new person's starting settings or one saved person's (`--user <id>`). Read-only (the database session refuses writes); it asks no job site anything.
-**Rework count:** 2, both before the commit. "Never stored" claimed more than the script looks at (roles since 12/1); and the script loaded `.env.local` on import, so its tests would have put production settings in the test process.
+It uses the dashboard's own matching functions, with the default design titles and remote in the US, or one saved person's (`--user <id>`). Read-only (the database session refuses writes); it asks no job site anything.
+**Rework count:** 3. The independent check found that a board's first scan copies the posting time, so the script would have called those roles "within 4 hours"; it now says unknown (Workday's day-only dates too), names older open roles with the same title, and says when a shown role is past the default Posted week. Before the commit: "Never stored" claimed more than the script looks at (roles since 12/1); and the script loaded `.env.local` on import, so its tests would have put production settings in the test process.
 **Rule:** a script that tests import loads its settings inside `main()`, not at the top.
-**Verification:** 871 unit tests (9 new), and the same suite passes with every outgoing connection refused, with none attempted. Run against production both ways; the times match the ones measured by hand on SC-97.
+**Verification:** 874 unit tests (12 new), and the same suite passes with every outgoing connection refused, with none attempted. Run against production both ways; the times match the ones measured by hand on SC-97.
 **Not verified:** `quality_check.py` not run: no screen or deployed code changed. Whether the "Opal" board is the right company for the Opal Security role (taken from SC-97).

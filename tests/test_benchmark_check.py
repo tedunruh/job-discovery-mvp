@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from scripts.benchmark_check import (
-    BENCHMARK, DEFAULT_SETTINGS, SINCE, board_line, hidden_by, is_the_role, lag_line, why_not_collected,
+    BENCHMARK, POSTED_DEFAULT, DEFAULT_SETTINGS, SINCE, age_note, board_line, hidden_by, is_the_role, lag_line, why_not_collected,
 )
 
 NOW = datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
@@ -77,6 +77,19 @@ class Timing(unittest.TestCase):
     def test_a_repost_or_no_posting_time_gives_no_delay(self):
         self.assertIn("reposted", lag_line(NOW, NOW - timedelta(minutes=1)))
         self.assertIn("no posting time", lag_line(None, NOW))
+
+    def test_a_first_scan_or_a_day_only_date_is_never_called_within_the_target(self):
+        for line in (lag_line(NOW, NOW), lag_line(NOW, NOW + timedelta(hours=1), "workday")):
+            self.assertIn("unknown", line)
+            self.assertNotIn("4 hours", line)
+
+    def test_a_role_older_than_the_default_week_says_so(self):
+        self.assertEqual(age_note(NOW, NOW + timedelta(days=6)), "")
+        self.assertIn("Posted filter", age_note(NOW, NOW + timedelta(days=8)))
+
+    def test_the_week_matches_the_dashboard(self):
+        from dashboard import app as dapp
+        self.assertEqual(dapp.RANGES[dapp.DEFAULT_RANGE][2], POSTED_DEFAULT)
 
 
 if __name__ == "__main__":
