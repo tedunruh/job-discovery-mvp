@@ -1855,3 +1855,11 @@ the 63-character limit is unchanged. A trailing newline, which the old pattern l
 **Verification:** 862 unit tests (6 new in `tests/test_discover_boards.py`; 2 of them fail on the old pattern). A real board with a space answers through the collector's address form (The Browser Company, 200).
 My first run "without the fix" was not one (a failed `git stash` left the fix in place); redone from the committed file.
 **Not verified:** a full discovery run, and how many boards have spaces: Common Crawl's index answered 503 and 504. `quality_check.py` not run: no screen or deployed code changed.
+
+### 2026-12-25 — SC-103: benchmark check (overnight agent)
+**What shipped.** `scripts/benchmark_check.py`: for each of the ten benchmark roles, whether the company's board is listed, whether the role was collected and how long after posting, and which filter hides it.
+It uses the dashboard's own matching functions, with a new person's starting settings or one saved person's (`--user <id>`). Read-only (the database session refuses writes); it asks no job site anything.
+**Rework count:** 2, both before the commit. "Never stored" claimed more than the script looks at (roles since 12/1); and the script loaded `.env.local` on import, so its tests would have put production settings in the test process.
+**Rule:** a script that tests import loads its settings inside `main()`, not at the top.
+**Verification:** 871 unit tests (9 new), and the same suite passes with every outgoing connection refused, with none attempted. Run against production both ways; the times match the ones measured by hand on SC-97.
+**Not verified:** `quality_check.py` not run: no screen or deployed code changed. Whether the "Opal" board is the right company for the Opal Security role (taken from SC-97).
