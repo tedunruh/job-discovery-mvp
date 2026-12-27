@@ -1863,3 +1863,9 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rule:** a script that tests import loads its settings inside `main()`, not at the top.
 **Verification:** 874 unit tests (12 new), and the same suite passes with every outgoing connection refused, with none attempted. Run against production both ways; the times match the ones measured by hand on SC-97.
 **Not verified:** `quality_check.py` not run: no screen or deployed code changed. Whether the "Opal" board is the right company for the Opal Security role (taken from SC-97).
+
+### 2026-12-27 — SC-93 step 4: the health channel name comes from a secret (pull request)
+**What shipped (to a PR).** `collect.yml` reads `NTFY_HEALTH_TOPIC` from a secret in both places and falls back to the variable, so merging before the secret exists cannot silence health alerts. The unused `NTFY_TOPIC` line is gone (no code reads it, and it printed a job-alert channel name in public logs).
+**Rework count:** 0.
+**Root cause of the exposure:** channel names were plain Actions variables, which a public repo prints in its run logs. **Rule:** anything that works as a password, a channel name included, is a secret.
+**Verification:** unit tests. `quality_check.py` not run: no screen changed, and it creates a test account in the database it is pointed at.
