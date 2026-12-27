@@ -42,8 +42,9 @@ jobs:
         run: python scheduler/run_collectors.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NTFY_TOPIC: ${{ vars.NTFY_TOPIC }}
-          NTFY_HEALTH_TOPIC: ${{ vars.NTFY_HEALTH_TOPIC }}
+          # Anyone holding a channel name can read its alerts or send fake ones, and this repo's logs are public:
+          # store it as a secret. A plain variable still works as a fallback (it shows in the logs).
+          NTFY_HEALTH_TOPIC: ${{ secrets.NTFY_HEALTH_TOPIC || vars.NTFY_HEALTH_TOPIC }}
           # The ping URL is a capability (anyone holding it can mark the job healthy), and this repo
           # is public: store it as a secret. A plain variable still works as a fallback.
           HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL || vars.HEALTHCHECK_URL }}
@@ -56,7 +57,9 @@ jobs:
       # failed, runner problem). A crash inside the collector alerts itself. Posts straight to the health topic.
       - name: Alert on failed run
         if: failure() && steps.collect.outcome != 'failure'
+        env:
+          NTFY_HEALTH_TOPIC: ${{ secrets.NTFY_HEALTH_TOPIC || vars.NTFY_HEALTH_TOPIC }}
         run: |
           curl -fsS -H "Title: Collector workflow failed" -H "Priority: high" -H "Tags: warning" \
             -d "Run failed before or outside normal alerting: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            "https://ntfy.sh/${{ vars.NTFY_HEALTH_TOPIC }}"
+            "https://ntfy.sh/$NTFY_HEALTH_TOPIC"
