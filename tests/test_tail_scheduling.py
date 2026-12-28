@@ -93,44 +93,52 @@ class GreenhousePacing(unittest.TestCase):
         self.assertLess(worst["cold"], 5)
 
 
+def wd(i, tier="hot", hours_ago=None, now=NOW):
+    last = None if hours_ago is None else now - timedelta(hours=hours_ago)
+    return dict(board(i, tier), ats_type="workday", last_checked_at=last)
+
+
 class WorkdayCadence(unittest.TestCase):
-    def test_hot_workday_tenants_are_checked_hourly_and_each_one_regularly(self):
-        wd = [dict(board(i, "hot"), ats_type="workday") for i in range(1, 41)]
-        other = [board(i, "hot") for i in range(100, 110)]
-        picked_by_slot = [{c["id"] for c in rc.select_tail(wd + other, now=s * rc.RUN_INTERVAL_SECONDS)} for s in range(8)]
-        for p in picked_by_slot:
-            self.assertEqual({c["id"] for c in other}, p & {c["id"] for c in other})  # everything else: every run
-        counts = [len(p & {c["id"] for c in wd}) for p in picked_by_slot]
-        self.assertTrue(all(8 <= n <= 12 for n in counts), counts)  # about a quarter each run
-        for t in range(1, 41):  # no tenant goes more than four runs (an hour) unchecked
-            for s in range(4):
-                self.assertTrue(any(t in picked_by_slot[s + k] for k in range(4)))
+    # NOW is noon UTC = 7 AM in New York; DAY is noon in New York
+    DAY = datetime(2026, 12, 28, 17, tzinfo=timezone.utc)
 
-    def test_core_workday_companies_come_up_hourly_and_everything_else_core_every_run(self):
-        core = [dict(board(i, "core"), ats_type="workday") for i in range(1, 9)] + [board(i, "core", ) for i in range(100, 104)]
-        picks = [{c["id"] for c in rc.select_core(core, now=s * rc.RUN_INTERVAL_SECONDS)} for s in range(4)]
-        for p in picks:
-            self.assertEqual({100, 101, 102, 103}, p & {100, 101, 102, 103})
-        self.assertEqual(set().union(*[p & set(range(1, 9)) for p in picks]), set(range(1, 9)))   # each one, once an hour
-        self.assertTrue(all(len(p & set(range(1, 9))) == 2 for p in picks))
+    def at(self, *utc):
+        return datetime(*utc, tzinfo=timezone.utc).timestamp()
 
+    def test_open_from_eight_in_the_east_to_eight_in_the_west(self):
+        self.assertFalse(rc.workday_hours(self.at(2026, 12, 28, 12, 59)))  # 7:59 AM New York
+        self.assertTrue(rc.workday_hours(self.at(2026, 12, 28, 13, 0)))
+        self.assertTrue(rc.workday_hours(self.at(2026, 12, 29, 3, 59)))    # 7:59 PM Los Angeles
+        self.assertFalse(rc.workday_hours(self.at(2026, 12, 29, 4, 0)))
+        self.assertTrue(rc.workday_hours(self.at(2027, 6, 1, 12, 0)))      # summer: 8 AM New York is 12:00 UTC
 
-class BigWorkdayTenants(unittest.TestCase):
-    def test_huge_tenants_are_checked_every_two_hours_and_small_ones_hourly(self):
-        small = [dict(board(i, "hot"), ats_type="workday", scan_marker="design:30") for i in range(1, 41)]
-        big = [dict(board(i, "hot"), ats_type="workday", scan_marker="design:1800") for i in range(101, 141)]
-        picks = [{c["id"] for c in rc.select_tail(small + big, now=s * rc.RUN_INTERVAL_SECONDS)} for s in range(16)]
-        for s_ in range(16):
-            self.assertTrue(8 <= len(picks[s_] & {c["id"] for c in small}) <= 12)   # ~a quarter of the small ones each run
-            self.assertTrue(3 <= len(picks[s_] & {c["id"] for c in big}) <= 7)      # ~an eighth of the big ones
-        for t in range(101, 141):  # every big tenant is still checked at least once in 8 runs
-            self.assertTrue(any(t in picks[s_] for s_ in range(8)))
+    def test_due_every_two_hours_longest_overdue_first_and_capped(self):
+        boards = [wd(1, hours_ago=1.5, now=self.DAY), wd(2, hours_ago=1.9, now=self.DAY), wd(3, hours_ago=9, now=self.DAY), wd(4, now=self.DAY)]
+        self.assertEqual([c["id"] for c in rc.select_tail(boards, now=self.DAY.timestamp())], [4, 3, 2])
+        many = [wd(i, now=self.DAY) for i in range(300)]
+        self.assertEqual(len(rc.select_tail(many, now=self.DAY.timestamp())), rc.WORKDAY_CAP)
+        self.assertEqual(rc.select_tail(many, now=self.at(2026, 12, 29, 6, 0)), [])  # night
 
-    def test_a_tenant_with_no_marker_yet_counts_as_small(self):
-        self.assertEqual(rc._marker_total({"scan_marker": None}), 0)
-        self.assertEqual(rc._marker_total({"scan_marker": "design:451"}), 451)
-        self.assertEqual(rc._marker_total({"scan_marker": "design:451|product manager:70"}), 451)
-        self.assertEqual(rc._marker_total({"scan_marker": "rescan"}), 0)
+    def test_core_workday_waits_its_turn_and_other_core_runs_every_time(self):
+        core = [wd(1, "core", 0.5, self.DAY), wd(2, "core", 3, self.DAY), board(100, "core")]
+        self.assertEqual(sorted(c["id"] for c in rc.select_core(core, now=self.DAY.timestamp())), [2, 100])
+        self.assertEqual([c["id"] for c in rc.select_core(core, now=self.at(2026, 12, 29, 6, 0))], [100])
+
+    def test_every_board_is_checked_about_every_two_hours_all_day(self):
+        boards = [wd(i) for i in range(1, 290)]
+        by_id, checks, now = {c["id"]: c for c in boards}, {c["id"]: [] for c in boards}, datetime(2026, 12, 28, 13, 1, tzinfo=timezone.utc)
+        full = set()
+        while rc.workday_hours(now.timestamp()):
+            for c in rc.select_tail(boards, now=now.timestamp()):
+                by_id[c["id"]]["last_checked_at"] = now
+                checks[c["id"]].append(now)
+                if rc._workday_full_turn(c["id"], now.timestamp()):
+                    full.add(c["id"])
+            now += timedelta(minutes=15)
+        self.assertGreaterEqual(min(len(v) for v in checks.values()), 7)
+        self.assertLessEqual(max(len(v) for v in checks.values()), 9)
+        self.assertLessEqual(max((b - a).total_seconds() for v in checks.values() for a, b in zip(v, v[1:])), 2.25 * 3600)
+        self.assertEqual(full, set(by_id))  # each one read in full at least once in the day
 
 
 class WorkTypeMatching(unittest.TestCase):

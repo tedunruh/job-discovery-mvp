@@ -98,7 +98,8 @@ fingerprint (`'rescan'` = silent re-scan).
 - Requests and refusals per site (SC-100): `python scripts/site_requests.py 24` (table `ats_run_requests`, one row per site per run).
 - Rate limits: when an ATS refuses `RATE_LIMIT_TRIP` requests in a run the collector pauses it (table `ats_cooloff`: 1h, then 2h, 4h, 6h each
   time in a row; one success clears it). It alerts once the second refusal in a row, then at most once a day, and once when the ATS answers again. To lift a pause by hand:
-  `DELETE FROM ats_cooloff WHERE ats = 'workday'`. Workday is also asked less often than the others (hot tenants hourly, huge ones every 2h).
+  `DELETE FROM ats_cooloff WHERE ats = 'workday'`. Workday is asked less often than the others: each board every 2 hours, only from 8 AM Eastern to 8 PM Pacific
+  (`select_workday`), so a new Workday role can wait until morning.
 - Switch a board/batch off: `UPDATE companies SET tier='off' WHERE ...` (reversible).
 - Pay ranges (SC-71): the collector fills them as it writes postings; `python scripts/backfill_pay.py` (dry run; `--sample 25`; `--write`) fills the ones already stored.
 - Add boards: `scripts/discover_boards.py` (harvest/validate/enrich/report, read-only) then

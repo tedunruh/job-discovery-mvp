@@ -24,19 +24,6 @@ class WhichSites(unittest.TestCase):
             self.assertEqual(rc._sites(), {"workday"})
 
 
-class OnceADay(unittest.TestCase):
-    def test_every_board_gets_one_full_read_a_day_in_a_run_that_picks_it(self):
-        day = 96 * rc.RUN_INTERVAL_SECONDS
-        for company_id in range(200, 400):
-            turns = [t for t in range(0, day, rc.RUN_INTERVAL_SECONDS) if rc._workday_full_turn(company_id, t)]
-            self.assertEqual(len(turns), 1)
-            for total in ("design:3", "design:900"):  # an ordinary and a very large employer
-                board = {"id": company_id, "ats_type": "workday", "tier": "hot", "scan_marker": total}
-                self.assertEqual(rc.select_tail([board], turns[0]), [board])
-            board = {"id": company_id, "ats_type": "workday", "tier": "cold", "scan_marker": None}
-            self.assertEqual(rc.select_tail([board], turns[0]), [board])
-
-
 class SilentJob(unittest.TestCase):
     def test_said_once_when_it_passes_three_hours(self):
         self.assertFalse(rc.side_job_went_silent(None, 15))   # never ran: not set up yet

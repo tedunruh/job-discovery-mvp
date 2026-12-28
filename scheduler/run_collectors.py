@@ -5,6 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -69,21 +70,20 @@ FETCH_WORKERS = 8
 RUN_INTERVAL_SECONDS = 15 * 60
 COLD_SLICES = 16
 TAIL_WORKERS = 12
-# Workday blocked the collector's servers for over a day in Nov 2026, so it is asked less: hot Workday tenants are probed
-# hourly (every 4th run), not every 30 minutes, the few core ones hourly too, and the huge ones every 2 hours. A new Workday
-# role can show up in alerts up to an hour or two later than before.
-WORKDAY_EVERY = 4
-WORKDAY_CORE_EVERY = 4
-# SC-106: a full read of every Workday board once a day (the hourly quick check catches changes in between). 96 is a
-# multiple of every rotation above, so a board's full turn always falls in a run that picks it.
-WORKDAY_FULL_EVERY = 96
+# Workday refuses often (GitHub's servers outright, Render's about half the time), so it is asked rarely (SC-106, chosen
+# 12/28): each board every 2 hours, and only while it is between 8 AM and 8 PM somewhere in the continental US (accounts
+# hold no time zone), longest unchecked first and never more than a cap per run.
+WORKDAY_GAP_HOURS = 2
+WORKDAY_EARLY_MINUTES = 10  # runs sit on a 15-minute grid: a board checked 1h55 ago counts as due
+WORKDAY_CAP = 40            # about 290 boards over the 8 runs of 2 hours
+WORKDAY_OPENS = (ZoneInfo("America/New_York"), 8)
+WORKDAY_CLOSES = (ZoneInfo("America/Los_Angeles"), 20)
+# A full read of each board about once a day (the quick check catches changes in between): the checks of one day are
+# numbered, and a board is read in full on the one that matches its id.
+WORKDAY_FULL_TURNS = 7
 # SC-106: Workday refuses GitHub's servers, so a second job (on Render) reads only Workday. If that job goes this long
 # without finishing a run, the main run says so, once.
 SIDE_JOB_SILENT_MINUTES = 180
-# Huge enterprise tenants (their "design" search matches hundreds+ of postings, mostly noise)
-# churn nearly every run, so each probe turns into a 25-page scan.
-WORKDAY_BIG_TOTAL = 400
-WORKDAY_BIG_EVERY = 8
 TAIL_CHUNK = 48  # boards fetched per batch: the time budget is only checked between batches, and a batch
 # of Workday first scans (several seconds each) must not be able to overrun it by minutes
 # Per-ATS cap on simultaneous requests, so a few thousand boards don't hammer one host.
@@ -163,9 +163,34 @@ def side_job_went_silent(since_minutes, gap_minutes):
     return since_minutes - (gap_minutes or RUN_INTERVAL_SECONDS / 60) <= SIDE_JOB_SILENT_MINUTES
 
 
+def workday_hours(now):
+    """Is it between 8 AM and 8 PM for someone in the continental US? (Opens with the East, closes with the West.)"""
+    at = datetime.fromtimestamp(now, timezone.utc)
+    (east, opens), (west, closes) = WORKDAY_OPENS, WORKDAY_CLOSES
+    return at.astimezone(east).hour >= opens and at.astimezone(west).hour < closes
+
+
 def _workday_full_turn(company_id, now=None):
-    now = time.time() if now is None else now
-    return company_id % WORKDAY_FULL_EVERY == int(now // RUN_INTERVAL_SECONDS) % WORKDAY_FULL_EVERY
+    east, opens = WORKDAY_OPENS
+    local = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).astimezone(east)
+    check = ((local.hour - opens) * 60 + local.minute) // (WORKDAY_GAP_HOURS * 60)
+    return company_id % WORKDAY_FULL_TURNS == check % WORKDAY_FULL_TURNS
+
+
+def select_workday(boards, now):
+    """The Workday boards due now: none at night; otherwise those not checked for WORKDAY_GAP_HOURS (or ever), longest
+    overdue first, at most WORKDAY_CAP."""
+    if not workday_hours(now):
+        return []
+    wait = WORKDAY_GAP_HOURS * 3600 - WORKDAY_EARLY_MINUTES * 60
+    due = []
+    for c in boards:
+        last = c.get("last_checked_at")
+        overdue = float("inf") if last is None else now - last.timestamp() - wait
+        if overdue >= 0:
+            due.append((overdue, c))
+    due.sort(key=lambda pair: -pair[0])
+    return [c for _, c in due[:WORKDAY_CAP]]
 
 
 class AtsBlocked(Exception):
@@ -347,18 +372,11 @@ def _tail_slot(now=None):
     return int((now if now is not None else time.time()) // RUN_INTERVAL_SECONDS) % COLD_SLICES
 
 
-def _marker_total(company):
-    """The match count in a Workday tenant's stored change marker ("design:451" or "design:451|product manager:70" -> 451), or 0."""
-    m = re.match(r"design:(\d+)(?:\||$)", company.get("scan_marker") or "")
-    return int(m.group(1)) if m else 0
-
-
 def select_core(companies, now=None):
-    """Which core companies this run fetches: all of them, except that Workday ones (heavy: several searches each) come up
-    every WORKDAY_CORE_EVERY runs."""
-    slot = _tail_slot(now)
-    return [c for c in companies
-            if c["ats_type"] != "workday" or c["id"] % WORKDAY_CORE_EVERY == slot % WORKDAY_CORE_EVERY]
+    """Which core companies this run fetches: all of them, except that Workday ones wait their turn (select_workday)."""
+    now = time.time() if now is None else now
+    return ([c for c in companies if c["ats_type"] != "workday"]
+            + select_workday([c for c in companies if c["ats_type"] == "workday"], now))
 
 
 def settle_cooloffs(conn, before, health_alerts):
@@ -394,17 +412,12 @@ def select_tail(companies, now=None):
     now = time.time() if now is None else now
     slot = _tail_slot(now)
     picked = select_greenhouse([c for c in companies if c["ats_type"] == "greenhouse"], now)
+    picked += select_workday([c for c in companies if c["ats_type"] == "workday" and c["tier"] in ("hot", "cold")], now)
     for c in companies:
-        if c["ats_type"] == "greenhouse":
+        if c["ats_type"] in ("greenhouse", "workday"):
             continue
         if c["tier"] == "hot":
-            # Workday tenants cost a request each even when nothing changed, and there are
-            # hundreds: check each every WORKDAY_EVERY runs (30 min) instead of every run.
-            if c["ats_type"] == "workday":
-                every = WORKDAY_BIG_EVERY if _marker_total(c) >= WORKDAY_BIG_TOTAL else WORKDAY_EVERY
-                if c["id"] % every != slot % every:
-                    continue
-            elif c["ats_type"] == "workable" and c["id"] % WORKABLE_EVERY != slot % WORKABLE_EVERY:
+            if c["ats_type"] == "workable" and c["id"] % WORKABLE_EVERY != slot % WORKABLE_EVERY:
                 continue
             picked.append(c)
         elif c["tier"] == "cold" and c["id"] % COLD_SLICES == slot:
