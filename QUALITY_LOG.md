@@ -1951,3 +1951,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rework count:** 0 in the code. The rehearsal's first "job stopped" check was wrong (the test left a newer main run in the copy).
 **Verification:** unit tests; on a Neon branch with Workday answers made up: first read stored roles with no alerts, a second alerted, the main run asked no Workday board, the warning fired once.
 **Not verified:** real Workday answers at volume from Render (a 10-request test got 8 answers and 2 refusals, so the 5-refusal pause may trip).
+
+### 2026-12-28 — SC-94: at most one backup email per person every 3 hours
+**What shipped.** Roles found inside the 3 hours, or past the daily limit, wait in `alert_email_queue` and go out with the next email; dropped after 24h, on removal, or once a device is turned on.
+**Rework count:** 0.
+**Root cause of the gap:** the card gained the limit after the sender was built, and the build was not rechecked against the card before merging.

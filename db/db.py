@@ -1515,6 +1515,42 @@ def record_alert_email(conn, user_id):
         cur.execute("INSERT INTO alert_emails (user_id) VALUES (%s)", (user_id,))
 
 
+def users_emailed_within(conn, hours):
+    with conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT user_id FROM alert_emails WHERE sent_at > now() - %s * interval '1 hour'", (hours,))
+        return {row[0] for row in cur.fetchall()}
+
+
+def queue_alert_email(conn, user_id, postings):
+    """Hold these roles for the person's next email."""
+    with conn.cursor() as cur:
+        for posting in postings:
+            cur.execute("INSERT INTO alert_email_queue (user_id, posting) VALUES (%s, %s)",
+                        (user_id, psycopg2.extras.Json(posting, dumps=lambda v: json.dumps(v, default=float))))
+
+
+def get_queued_alert_emails(conn, max_age_hours=24):
+    """{user_id: (address, [row ids], [postings])}. Forgets roles held too long (they are on the dashboard) and anything
+    held for a removed person."""
+    with conn.cursor() as cur:
+        cur.execute("""DELETE FROM alert_email_queue q USING users u WHERE u.id = q.user_id
+                       AND (u.revoked_at IS NOT NULL OR q.queued_at < now() - %s * interval '1 hour')""", (max_age_hours,))
+        cur.execute("""SELECT q.id, q.user_id, u.email, q.posting FROM alert_email_queue q
+                       JOIN users u ON u.id = q.user_id ORDER BY q.user_id, q.id""")
+        out = {}
+        for row_id, user_id, email, posting in cur.fetchall():
+            entry = out.setdefault(user_id, (email, [], []))
+            entry[1].append(row_id)
+            entry[2].append(posting)
+        return out
+
+
+def delete_queued_alert_emails(conn, ids):
+    if ids:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM alert_email_queue WHERE id = ANY(%s)", (list(ids),))
+
+
 def get_testers_for_switch(conn):
     """SC-94: every active account except the owner's, with its ntfy channel and how many devices have alerts on."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

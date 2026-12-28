@@ -57,16 +57,51 @@ class WhoGetsWhat(unittest.TestCase):
             web.new_jobs(1, [job("Juniper Labs")])
         self.assertEqual(len(web.waiting[1]), 2)
 
-    def test_the_daily_limit_stops_email(self):
+    def finish(self, web, queued=None, recent=(), sent_today=0, cap="50"):
+        """web.finish() with the database faked: what was sent, held for later and forgotten."""
+        alerts, names = [], ("get_queued_alert_emails", "users_emailed_within", "count_alert_emails_today",
+                             "queue_alert_email", "delete_queued_alert_emails", "record_alert_email", "_send_email", "get_conn")
+        returns = {"get_queued_alert_emails": queued or {}, "users_emailed_within": set(recent), "count_alert_emails_today": sent_today}
+        with mock.patch.dict(os.environ, {"ALERT_EMAILS": "1", "RESEND_API_KEY": "test", "ALERT_EMAIL_DAILY_CAP": cap}):
+            patches = {n: mock.patch.object(web_alerts, n) for n in names}
+            fakes = {n: p.start() for n, p in patches.items()}
+            try:
+                for n, value in returns.items():
+                    fakes[n].return_value = value
+                web.finish(alerts)
+            finally:
+                for p in patches.values():
+                    p.stop()
+        return fakes, alerts
+
+    def test_the_daily_limit_holds_email_for_later(self):
         web = self.web()
         web.waiting = {1: [JOB]}
-        alerts = []
-        with mock.patch.dict(os.environ, {"RESEND_API_KEY": "test", "ALERT_EMAIL_DAILY_CAP": "2"}), \
-             mock.patch.object(web_alerts, "get_conn"), mock.patch.object(web_alerts, "count_alert_emails_today", return_value=2), \
-             mock.patch.object(web_alerts, "_send_email") as send:
-            web.finish(alerts)
-        send.assert_not_called()
+        fakes, alerts = self.finish(web, sent_today=2, cap="2")
+        fakes["_send_email"].assert_not_called()
+        self.assertEqual(fakes["queue_alert_email"].call_args.args[1:], (1, [JOB]))
         self.assertIn("limit", alerts[0])
+
+    def test_one_email_every_three_hours_and_the_rest_waits(self):
+        web = self.web()
+        web.waiting = {1: [JOB]}
+        fakes, alerts = self.finish(web, recent={1})
+        fakes["_send_email"].assert_not_called()
+        self.assertEqual(fakes["queue_alert_email"].call_args.args[1:], (1, [JOB]))
+        self.assertEqual(alerts, [])
+
+    def test_held_roles_go_out_with_the_next_email_even_on_a_quiet_run(self):
+        held = job("Juniper Labs")
+        fakes, _ = self.finish(self.web(), queued={1: ("a@example.test", [7], [held])})
+        fakes["_send_email"].assert_called_once()
+        self.assertIn("Juniper Labs", fakes["_send_email"].call_args.args[2])
+        self.assertEqual(fakes["delete_queued_alert_emails"].call_args.args[1], [7])
+        fakes["record_alert_email"].assert_called_once()
+
+    def test_held_roles_are_dropped_once_a_device_is_on(self):
+        fakes, _ = self.finish(self.web({1: [SUB]}), queued={1: ("a@example.test", [7], [JOB])})
+        fakes["_send_email"].assert_not_called()
+        self.assertEqual(fakes["delete_queued_alert_emails"].call_args.args[1], [7])
 
     def test_a_gone_device_is_forgotten_and_not_tried_again(self):
         web = self.web({1: [SUB]})

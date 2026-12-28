@@ -10,11 +10,13 @@ import requests
 import config
 import webpush
 from dashboard.pay_line import pay_line
-from db.db import (count_alert_emails_today, delete_push_endpoint, get_conn, get_push_subscriptions_by_user,
-                   record_alert_email)
+from db.db import (count_alert_emails_today, delete_push_endpoint, delete_queued_alert_emails, get_conn,
+                   get_push_subscriptions_by_user, get_queued_alert_emails, queue_alert_email, record_alert_email,
+                   users_emailed_within)
 
 RESEND_URL = "https://api.resend.com/emails"
 DAILY_EMAIL_CAP = 50   # all people together. Sign-in links use the same account (100 a day on the free plan).
+EMAIL_GAP_HOURS = 3    # at most one alert email per person in this long; roles found in between wait for the next one.
 
 
 def emails_on():
@@ -156,8 +158,8 @@ class WebAlerts:
             self.waiting.setdefault(user_id, []).extend(postings)
 
     def finish(self, health_alerts):
-        """At the end of a run: send the waiting emails and forget devices that are gone. Never raises."""
-        if not (self.waiting or self.gone or self.failed):
+        """At the end of a run: send the emails that are due and forget devices that are gone. Never raises."""
+        if not (self.waiting or self.gone or self.failed or emails_on()):
             return
         if self.failed:
             health_alerts.append(f"Web push failed {self.failed} time(s) this run.")
@@ -177,29 +179,40 @@ class WebAlerts:
             health_alerts.append(f"Alert emails or device clean-up failed this run: {type(e).__name__}.")
 
     def _send_emails(self, conn, health_alerts):
-        if not self.waiting:
+        """One email per person, at most every EMAIL_GAP_HOURS. Roles that have to wait are kept in alert_email_queue."""
+        if not emails_on() and not self.waiting:
             return
         if not os.environ.get("RESEND_API_KEY"):
-            health_alerts.append("Alert emails are on but the collector has no RESEND_API_KEY.")
-            self.waiting = {}
+            if self.waiting:
+                health_alerts.append("Alert emails are on but the collector has no RESEND_API_KEY.")
+                self.waiting = {}
+            return
+        queued = get_queued_alert_emails(conn)
+        if not (self.waiting or queued):
+            conn.commit()
             return
         cap = int(os.environ.get("ALERT_EMAIL_DAILY_CAP") or DAILY_EMAIL_CAP)
-        sent_today, failed, skipped = count_alert_emails_today(conn), 0, 0
-        for user_id, postings in list(self.waiting.items()):
-            del self.waiting[user_id]
-            if sent_today >= cap:
-                skipped += 1
-                continue
-            try:
-                _send_email(self.emails[user_id], *email_content(postings))
-            except Exception as e:  # noqa: BLE001 - never print the address
-                print(f"alert email failed: {type(e).__name__}")
-                failed += 1
-                continue
-            record_alert_email(conn, user_id)
+        sent_today, recent = count_alert_emails_today(conn), users_emailed_within(conn, EMAIL_GAP_HOURS)
+        failed, over_cap = 0, 0
+        for user_id in sorted(set(self.waiting) | set(queued)):
+            fresh = self.waiting.pop(user_id, [])
+            address, held_ids, held = queued.get(user_id) or (self.emails.get(user_id), [], [])
+            if self.devices.get(user_id) or not address:  # alerts are on for a device now: no email
+                delete_queued_alert_emails(conn, held_ids)
+            elif user_id in recent or sent_today >= cap:
+                over_cap += 1 if fresh and user_id not in recent else 0
+                queue_alert_email(conn, user_id, fresh)
+            else:
+                try:
+                    _send_email(address, *email_content(held + fresh))
+                    record_alert_email(conn, user_id)
+                    sent_today += 1
+                except Exception as e:  # noqa: BLE001 - never print the address
+                    print(f"alert email failed: {type(e).__name__}")
+                    failed += 1
+                delete_queued_alert_emails(conn, held_ids)
             conn.commit()
-            sent_today += 1
         if failed:
             health_alerts.append(f"Alert email failed for {failed} person(s) this run.")
-        if skipped:
-            health_alerts.append(f"Alert email limit of {cap} a day reached: {skipped} not sent (the jobs are on the dashboard).")
+        if over_cap:
+            health_alerts.append(f"Alert email limit of {cap} a day reached: {over_cap} person(s) waiting.")
