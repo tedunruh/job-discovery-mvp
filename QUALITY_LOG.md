@@ -1983,3 +1983,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** The Ashby collector reads the company's stated work type first; `isRemote` decides only when none is stated. 529 open design roles were stored as remote though the company says hybrid. Stored rows correct themselves on each board's next read, with no alerts.
 **Rework count:** 0.
 **Root cause:** we took a field's name (`isRemote`) for its meaning and never compared it with `workplaceType` on a real board. When a source gives two fields for one fact, compare them on real data.
+
+### 2026-12-28 — SC-106: Workday design boards first, about once a day
+**What shipped.** Each board is due every 20 hours instead of every 2; boards with a product or UX design role open are read first; a refused board keeps its place; a full read every third day.
+**Rework count:** 3 (pacing, schedule, then this).
+**Root cause:** the 2-hour schedule was set before measuring how many boards one run really gets through (about 6 of 40 planned). Measure throughput on one real run before promising a cadence.

@@ -145,7 +145,8 @@ class ChangeMarker(unittest.TestCase):
         self.slot.stop()
 
     def test_unchanged_marker_skips_the_full_scan(self):
-        with mock.patch.object(rc.workday, "probe_marker", lambda ident: "design:451"):
+        with mock.patch.object(rc.workday, "probe_marker", lambda ident: "design:451"), \
+             mock.patch.object(rc, "_workday_full_turn", lambda company_id: False):  # not its turn, whatever today is
             res, err = rc._fetch_tail(tenant(id=1))
         self.assertIsNone(err)
         self.assertTrue(res["unchanged"])
