@@ -38,7 +38,7 @@ BENCHMARK = [
     ("Reejig", "ashby", "reejig", ["product designer"], "Product Designer"),
     ("Cape", "ashby", "cape", ["product designer"], "Product Designer"),
     ("Opal Security", "ashby", "opal", ["product designer"], "Product Designer (Contract)"),
-    ("ServiceTitan", "workday", "servicetitan.wd1/ServiceTitan", ["staff", "product designer"], "Staff Product Designer"),
+    ("ServiceTitan", "ashby", "servicetitan", ["staff", "product designer"], "Staff Product Designer"),
     ("Multiverse", "ashby", "multiverse", ["lead", "product designer"], "Lead Product Designer, AI Experience"),
     ("Chatbase", "ashby", "chatbase", ["product designer"], "Product Designer"),
 ]

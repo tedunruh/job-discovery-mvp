@@ -17,8 +17,17 @@ def _normalize(job: dict) -> dict:
         "ats_posting_id": job.get("id"),
         "title": job.get("title", ""),
         "location": job.get("location"),
-        "remote_type": "remote" if job.get("isRemote") else None,
+        "remote_type": _work_type(job),
         "url": job.get("jobUrl") or job.get("applyUrl"),
         "ats_posted_at": job.get("publishedAt"),
         "raw_json": job,
     }
+
+
+def _work_type(job: dict):
+    """Ashby's isRemote is true for hybrid jobs too, so what the company states (workplaceType) comes first.
+    "OnSite" gives None, as isRemote false always has; isRemote decides only when nothing is stated."""
+    stated = (job.get("workplaceType") or "").lower()
+    if stated:
+        return stated if stated in ("remote", "hybrid") else None
+    return "remote" if job.get("isRemote") else None
