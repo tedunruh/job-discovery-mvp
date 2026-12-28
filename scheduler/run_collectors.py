@@ -32,6 +32,7 @@ from db.db import (
     mark_full_ingest_done,
     mark_notified,
     mark_stale_postings_closed,
+    minutes_since_run_of,
     promote_hot_boards,
     record_fetch_failure,
     record_fetch_success,
@@ -73,6 +74,12 @@ TAIL_WORKERS = 12
 # role can show up in alerts up to an hour or two later than before.
 WORKDAY_EVERY = 4
 WORKDAY_CORE_EVERY = 4
+# SC-106: a full read of every Workday board once a day (the hourly quick check catches changes in between). 96 is a
+# multiple of every rotation above, so a board's full turn always falls in a run that picks it.
+WORKDAY_FULL_EVERY = 96
+# SC-106: Workday refuses GitHub's servers, so a second job (on Render) reads only Workday. If that job goes this long
+# without finishing a run, the main run says so, once.
+SIDE_JOB_SILENT_MINUTES = 180
 # Huge enterprise tenants (their "design" search matches hundreds+ of postings, mostly noise)
 # churn nearly every run, so each probe turns into a 25-page scan.
 WORKDAY_BIG_TOTAL = 400
@@ -128,6 +135,32 @@ _boards_skipped = {}  # ats -> boards left unasked because it was refusing us
 _describer = None
 
 
+def _names(value):
+    return {name.strip().lower() for name in (value or "").split(",") if name.strip()}
+
+
+def _side_job():
+    """COLLECT_ONLY names the sites of a second, narrower job. None set = this is the main run."""
+    return _names(os.environ.get("COLLECT_ONLY"))
+
+
+def _sites():
+    """The sites this run reads: COLLECT_ONLY if set, otherwise all of them; less whatever COLLECT_SKIP names."""
+    return (_side_job() or set(COLLECTORS)) - _names(os.environ.get("COLLECT_SKIP"))
+
+
+def side_job_went_silent(since_minutes, gap_minutes):
+    """True for the one main run in which the side job's silence passes the limit (since_minutes None = it never ran)."""
+    if since_minutes is None or since_minutes <= SIDE_JOB_SILENT_MINUTES:
+        return False
+    return since_minutes - (gap_minutes or RUN_INTERVAL_SECONDS / 60) <= SIDE_JOB_SILENT_MINUTES
+
+
+def _workday_full_turn(company_id, now=None):
+    now = time.time() if now is None else now
+    return company_id % WORKDAY_FULL_EVERY == int(now // RUN_INTERVAL_SECONDS) % WORKDAY_FULL_EVERY
+
+
 class AtsBlocked(Exception):
     """This ATS is rate-limiting us this run: the board was not requested."""
 
@@ -146,7 +179,7 @@ def _run_request_rows(paused):
     """SC-100: this run's numbers, one row per site, also printed so the log and the table can be compared."""
     counts = http.get_counts()
     rows = {}
-    for ats in sorted(COLLECTORS):
+    for ats in sorted(_sites()):
         row = counts.get(ats) or dict.fromkeys(http.COUNTED, 0)
         row.update(paused=ats in paused, boards_asked=_boards_asked.get(ats, 0), boards_skipped=_boards_skipped.get(ats, 0))
         rows[ats] = row
@@ -186,10 +219,14 @@ def _note_rate_limit(ats, error):
 
 def run():
     health_alerts = []
+    side = _side_job()
     try:
-        health_alerts.extend(check_neon_quota())  # SC-65: warns before the plan runs out
+        if not side:
+            health_alerts.extend(check_neon_quota())  # SC-65: warns before the plan runs out
         _run(health_alerts)
     except Exception as e:
+        if side:  # SC-106: its own log shows the crash, and the main run says so if it stops finishing
+            raise
         # Anything that escapes (DB down, a bug) used to surface only in the
         # GitHub Actions log. Push it to the health channel, then re-raise so
         # the workflow still fails visibly. SC-65: only the first crash of a streak (and a reminder every couple of
@@ -204,6 +241,8 @@ def run():
     if health_alerts:
         print(f"{len(health_alerts)} health alert(s) — sending")
         notify_health_alerts(health_alerts)
+    if side:  # the outage watchdog and the recovery note are about the main run
+        return
     streak = previous_streak()  # the run before this one: did it crash? then say we are back, once
     if streak and streak.crashed:
         notify_health_alerts([recovered_message(streak)])
@@ -259,7 +298,7 @@ def _fetch_tail(company):
                 extra = _describer.extra_queries if _describer is not None else ()
                 args = (company["ats_identifier"], extra) if extra else (company["ats_identifier"],)
                 marker = workday.probe_marker(*args)
-                forced = company["id"] % COLD_SLICES == _tail_slot()
+                forced = _workday_full_turn(company["id"])
                 # A quiet catch-up is owed (a person's settings widened): scan even if the count didn't move.
                 owed = bool(extra) and company["id"] in _describer.wide_pending
                 if marker == company.get("scan_marker") and company["full_ingest_at"] is not None and not forced \
@@ -429,12 +468,19 @@ def _run(health_alerts):
     run_id, paused, counts_saved = None, set(), False
     web = WebAlerts()
     try:
-        run_id, gap_minutes = start_scheduler_run(conn)
+        side, sites = _side_job(), _sites()
+        run_id, gap_minutes = start_scheduler_run(conn, ",".join(sorted(side)) or None)
         conn.commit()
         http.reset_counts()
         _boards_asked.clear()
         _boards_skipped.clear()
-        if gap_minutes is not None and gap_minutes > MAX_RUN_GAP_MINUTES:
+        if not side:
+            for ats in sorted(set(COLLECTORS) - sites):  # read by a job of their own (SC-106)
+                since = minutes_since_run_of(conn, ats)
+                if side_job_went_silent(since, gap_minutes):
+                    health_alerts.append(f"The {ats.capitalize()} job on Render has not finished a run in "
+                                         f"{since / 60:.0f}h, so new {ats.capitalize()} roles are not coming in.")
+        if not side and gap_minutes is not None and gap_minutes > MAX_RUN_GAP_MINUTES:
             health_alerts.append(
                 f"Scheduler gap: {gap_minutes / 60:.1f}h since the previous collector run "
                 f"(expected every 15-30 min). New roles in that window were discovered late."
@@ -449,7 +495,7 @@ def _run(health_alerts):
             build_gate(all_users, all_user_profiles, all_user_categories, all_user_keywords),
             settings_loaded_at=settings_loaded_at,
             extra_queries=extra_workday_queries(all_users, all_user_profiles, all_user_categories, all_user_keywords))
-        everything = get_companies_to_scan(conn)
+        everything = [c for c in get_companies_to_scan(conn) if c["ats_type"] in sites]
         if not everything:
             print("No companies in the directory — nothing to do.")
             finish_scheduler_run(conn, run_id)
@@ -571,12 +617,14 @@ def _run(health_alerts):
         print(f"core: {len(core)} companies in {time.time() - t_core:.0f}s")
         conn.commit()
         _deliver(new_postings_by_user, health_alerts, web)  # before the slow part, not after it
-        send_checkins(conn, all_user_profiles, health_alerts, web=web)  # SC-73: at most one a day per person, after 9 AM Central
+        if not side:  # one job sends them, or a person could get two
+            send_checkins(conn, all_user_profiles, health_alerts, web=web)  # SC-73: at most one a day per person, after 9 AM Central
         for company, roles in describe_later:  # requests, so after the alerts: never delays them
             conn = _describer.store(conn, company, roles)
             conn.commit()
         describe_later.clear()
-        conn = _drop_old_descriptions(conn)
+        if not side:
+            conn = _drop_old_descriptions(conn)
 
         # ---- discovered boards: design roles only, lean DB path ---------------------------
         if tail:

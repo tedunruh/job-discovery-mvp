@@ -165,8 +165,9 @@ class ChangeMarker(unittest.TestCase):
         self.assertEqual(self.full_scans, 1)
 
     def test_forced_rotation_scans_even_when_unchanged(self):
-        with mock.patch.object(rc.workday, "probe_marker", lambda ident: "design:451"):
-            res, _ = rc._fetch_tail(tenant(id=7))  # 7 % 16 == the patched slot
+        with mock.patch.object(rc.workday, "probe_marker", lambda ident: "design:451"), \
+             mock.patch.object(rc, "_workday_full_turn", lambda company_id: company_id == 7):  # its turn today
+            res, _ = rc._fetch_tail(tenant(id=7))
         self.assertEqual(self.full_scans, 1)
 
     def test_probe_failure_is_returned_not_raised(self):

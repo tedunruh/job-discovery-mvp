@@ -33,7 +33,7 @@ def main():
             """
             SELECT extract(epoch from finished_at - started_at), started_at
             FROM scheduler_runs
-            WHERE finished_at IS NOT NULL AND started_at > now() - make_interval(days => %s)
+            WHERE finished_at IS NOT NULL AND only_sites IS NULL AND started_at > now() - make_interval(days => %s)
             ORDER BY started_at
             """,
             (days,),

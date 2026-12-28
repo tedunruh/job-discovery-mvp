@@ -61,6 +61,8 @@ Sprint history, incidents and open items: `docs/SPRINTS.md`. Process lessons: `Q
 - **Collector:** GitHub Actions `collect.yml`, scheduled by GitHub every 15 min (best effort, it can run late; SC-105), runs
   `scheduler/run_collectors.py`. Public repo = free minutes. A run takes ~6-10 min; one at a
   time (concurrency group, 25 min timeout).
+- **Workday:** read by a Render cron job every 15 min (`COLLECT_ONLY=workday`; about $1-7 a month), because Workday
+  refuses GitHub's servers; the GitHub run sets `COLLECT_SKIP=workday` and warns if that job stops for 3 hours.
 - **Dashboard:** Render free web service. It sleeps after 15 idle minutes;
   `scripts/keep_awake.sh` (called from the workflow) pings it 6 AM-midnight Central.
 - **Other services:** Neon Postgres, Resend (sign-in email), ntfy.sh (alerts), healthchecks.io
