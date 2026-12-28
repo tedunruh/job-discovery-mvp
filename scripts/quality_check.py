@@ -230,7 +230,10 @@ def check_settings_dialog(browser, base, token):
                 opener = "#account-menu " + opener
                 came_from = "#account-menu > summary"
             else:
-                opener = (".header-wide " if path == "/" else "") + opener
+                if path == "/":
+                    opener = ".header-wide " + opener
+                else:
+                    opener = (".header-narrow" if w <= 680 else ".header-wide") + opener
                 came_from = opener
             page.click(opener)
             box = page.evaluate("(() => { const d = document.getElementById('settings'); const r = d.getBoundingClientRect(); return {open: d.open, l: r.left, r: r.right, t: r.top, b: r.bottom, focus: document.activeElement.textContent.trim()}; })()")
@@ -1357,7 +1360,7 @@ def check_phone(browser, base, token):
     check(abs(m["band"] - 150) <= 1, f"the Sage band is about 150px  [{tag}]", f"{m['band']}px")
     check(m["wide"] and all(d == "none" for d in m["wide"]), f"the two header buttons give way to the account menu  [{tag}]", str(m["wide"]))
     check(m["account"]["w"] >= 44 and m["account"]["h"] >= 44, f"the account button is at least 44px square  [{tag}]", str(m["account"]))
-    check(m["account"]["label"] == "Account: role preferences and sign out" and m["account"]["popup"] == "menu",
+    check(m["account"]["label"] == "Account: role preferences and settings" and m["account"]["popup"] == "menu",
           f"the account button has its name and says it opens a menu  [{tag}]", str(m["account"]))
     if m["voice"]:
         check(m["voice"]["size"] == "16px" and m["voice"]["margin"] == "0px", f"Scout's line is 16px with no margin  [{tag}]", str(m["voice"]))

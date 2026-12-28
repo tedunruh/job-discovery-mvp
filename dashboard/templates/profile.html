@@ -14,6 +14,12 @@
     .profile-main { flex: 1; padding-bottom: var(--fg-space-8); }
     .profile-main > .fg-intro,
     .profile-main > .fg-message { margin-bottom: var(--fg-space-6); }
+    /* SC-91: on a phone the header has no room for two worded buttons, so Settings is the round button (as on the list). */
+    .header-narrow { display: none; }
+    @media (max-width: 680px) {
+      .header-wide { display: none; }
+      .header-narrow { display: inline-flex; }
+    }
   </style>
 </head>
 <body class="fg-page">
@@ -22,7 +28,8 @@
     {{ fg.header("Getting started") }}
     {%- else %}
     {% call fg.header() %}<a class="fg-button fg-button--ghost" href="/">Back to dashboard</a>
-    <button class="fg-button fg-button--secondary" type="button" data-dialog-open="settings" hidden>Settings</button>
+    <button class="fg-button fg-button--secondary header-wide" type="button" data-dialog-open="settings" hidden>Settings</button>
+    <button class="fg-icon-button header-narrow" type="button" aria-label="Settings" data-dialog-open="settings" hidden>{{ fg.icon_person() }}</button>
     <form method="post" action="/logout" data-dialog-fallback><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form>{% endcall %}
     {%- endif %}
 
