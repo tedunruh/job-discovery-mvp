@@ -561,3 +561,20 @@ CREATE INDEX IF NOT EXISTS access_requests_created_idx ON access_requests (creat
 -- Until the column exists the code treats everyone as not the owner (/admin answers 404 for all).
 -- ---------------------------------------------------------------------------
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT false;
+
+-- ---------------------------------------------------------------------------
+-- SC-100: how often each job site was asked, and how often it refused, one row per site per collector run. Rows go
+-- when their run is deleted (30 days), so the cascade is required. Read with scripts/site_requests.py.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ats_run_requests (
+    run_id BIGINT NOT NULL REFERENCES scheduler_runs(id) ON DELETE CASCADE,
+    ats TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,       -- every try sent, retries and job-detail requests included
+    refused_429 INTEGER NOT NULL DEFAULT 0,
+    refused_403 INTEGER NOT NULL DEFAULT 0,
+    retries INTEGER NOT NULL DEFAULT 0,        -- tries after the first, for any reason
+    paused BOOLEAN NOT NULL DEFAULT false,     -- not asked at all this run, on purpose
+    boards_asked INTEGER NOT NULL DEFAULT 0,
+    boards_skipped INTEGER NOT NULL DEFAULT 0, -- left unasked because the site refused too often partway through
+    PRIMARY KEY (run_id, ats)
+);

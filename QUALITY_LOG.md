@@ -1926,3 +1926,9 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rule:** an included template imports what it uses, not what the page happens to have.
 **Verification:** unit tests, sign out everywhere on a Neon branch, `quality_check.py` (the dialog fits, takes and returns focus, closes three ways, and Sign out shows without scripts).
 **Not verified:** a real phone and a screen reader. No independent check.
+
+### 2026-12-27 — SC-100: requests and refusals per site
+**What shipped.** Every try sent to a job site is counted, and each run saves one row per site (requests, 429s, 403s, retries, paused, boards asked and skipped). `scripts/site_requests.py` prints them. A crashed run still tries to save its counts; a failed save prints one line and the run carries on.
+**Rework count:** 0. Written from the card, because the cloud run's patch could not be read from the Mac.
+**Verification:** unit tests; on a Neon branch the table block ran twice, a small real run saved 8 requests where 8 were sent, and deleting the run removed its rows.
+**Not verified:** a full production run against its log (the next runs show it). `quality_check.py` not run for this change: no screen changed.

@@ -1400,6 +1400,37 @@ def finish_scheduler_run(conn, run_id):
         cur.execute("UPDATE scheduler_runs SET finished_at = now() WHERE id = %s", (run_id,))
 
 
+def save_run_requests(conn, run_id, rows):
+    """SC-100: one row per site for this run. Saving twice replaces the numbers."""
+    names = ("requests", "refused_429", "refused_403", "retries", "paused", "boards_asked", "boards_skipped")
+    with conn.cursor() as cur:
+        for ats, row in rows.items():
+            cur.execute(
+                f"""INSERT INTO ats_run_requests (run_id, ats, {", ".join(names)})
+                    VALUES (%s, %s, {", ".join(["%s"] * len(names))})
+                    ON CONFLICT (run_id, ats) DO UPDATE SET {", ".join(f"{n} = EXCLUDED.{n}" for n in names)}""",
+                [run_id, ats] + [row[n] for n in names])
+
+
+def get_requests_by_site(conn, hours):
+    """SC-100: totals per site for runs started in the last `hours`. Returns (runs, runs without counts, rows)."""
+    with conn.cursor() as cur:
+        cur.execute("""SELECT count(*), count(*) FILTER (WHERE NOT EXISTS
+                           (SELECT 1 FROM ats_run_requests q WHERE q.run_id = r.id))
+                       FROM scheduler_runs r WHERE r.started_at > now() - make_interval(hours => %s)""", (hours,))
+        runs, without = cur.fetchone()
+        cur.execute("""SELECT q.ats, count(*), count(*) FILTER (WHERE q.paused),
+                           count(*) FILTER (WHERE q.boards_skipped > 0), sum(q.requests), sum(q.refused_429),
+                           sum(q.refused_403), sum(q.retries), sum(q.boards_asked), sum(q.boards_skipped)
+                       FROM ats_run_requests q JOIN scheduler_runs r ON r.id = q.run_id
+                       WHERE r.started_at > now() - make_interval(hours => %s)
+                       GROUP BY q.ats ORDER BY q.ats""", (hours,))
+        names = ("ats", "runs", "paused", "partway", "requests", "refused_429", "refused_403", "retries",
+                 "boards_asked", "boards_skipped")
+        rows = [dict(zip(names, r)) for r in cur.fetchall()]
+    return runs, without, rows
+
+
 # --- company directory (SC-45b) ---------------------------------------------------
 
 def add_company_if_absent(conn, name, ats_type, ats_identifier):

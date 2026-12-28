@@ -1,4 +1,6 @@
+import threading
 import time
+from urllib.parse import urlsplit
 
 import requests
 
@@ -6,6 +8,43 @@ MAX_ATTEMPTS = 3
 BACKOFF_SECONDS = 1.0
 MAX_RETRY_AFTER_SECONDS = 30.0  # never wait longer than this for one retry, whatever the server asks
 RETRYABLE_STATUS_CODES = {429, 403, 500, 502, 503, 504}
+
+
+# SC-100: every try sent to a job site, counted per site for the run. A refusal that works on a later try is counted
+# too: the board-level counters never see it.
+SITES = {"greenhouse.io": "greenhouse", "lever.co": "lever", "ashbyhq.com": "ashby",
+         "myworkdayjobs.com": "workday", "workable.com": "workable", "rippling.com": "rippling"}
+COUNTED = ("requests", "refused_429", "refused_403", "retries")
+_counts = {}  # site -> {name: number}
+_counts_lock = threading.Lock()
+
+
+def site_of(url):
+    host = (urlsplit(url).hostname or "").lower()
+    return next((site for domain, site in SITES.items() if host == domain or host.endswith("." + domain)), None)
+
+
+def _count(url, *names):
+    """Add one to each name for this address's site. Counting never makes a request fail."""
+    try:
+        site = site_of(url)
+        if site:
+            with _counts_lock:
+                row = _counts.setdefault(site, dict.fromkeys(COUNTED, 0))
+                for name in names:
+                    row[name] += 1
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def reset_counts():
+    with _counts_lock:
+        _counts.clear()
+
+
+def get_counts():
+    with _counts_lock:
+        return {site: dict(row) for site, row in _counts.items()}
 
 
 def retry_delay(resp, attempt):
@@ -29,7 +68,10 @@ def request_with_retries(method, url, max_attempts=MAX_ATTEMPTS, **kwargs):
     last_exc = None
     for attempt in range(max_attempts):
         try:
+            _count(url, *(("requests", "retries") if attempt else ("requests",)))
             resp = requests.request(method, url, **kwargs)
+            if resp.status_code in (429, 403):
+                _count(url, "refused_%s" % resp.status_code)
             if resp.status_code in RETRYABLE_STATUS_CODES:
                 last_exc = requests.HTTPError(f"{resp.status_code} from {url}")
                 if attempt < max_attempts - 1:

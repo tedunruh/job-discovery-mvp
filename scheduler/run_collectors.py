@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from collectors import ashby, greenhouse, lever, pay, rippling, workable, workday
+from collectors import ashby, greenhouse, http, lever, pay, rippling, workable, workday
 from collectors.filters import is_design_role
 from dashboard.filters import work_type
 from db.db import (
@@ -38,6 +38,7 @@ from db.db import (
     record_tail_scan_results,
     record_zero_result,
     save_ats_cooloff,
+    save_run_requests,
     set_scan_markers,
     start_scheduler_run,
     touch_source_health,
@@ -119,6 +120,8 @@ _ats_slots = {ats: threading.Semaphore(n) for ats, n in TAIL_PER_ATS.items()}
 _rate_limited = {}  # ats -> rate-limit answers so far this run
 _succeeded = {}  # ats -> boards fetched without an error so far this run (a success ends a cool-off)
 _rate_lock = threading.Lock()
+_boards_asked = {}  # ats -> boards requested so far this run (SC-100)
+_boards_skipped = {}  # ats -> boards left unasked because it was refusing us
 # SC-51: the description step for this run (None when not running, so tests and scripts that call the
 # fetch functions directly are unaffected). The fetch workers read it to tag wanted roles.
 _describer = None
@@ -131,6 +134,40 @@ class AtsBlocked(Exception):
 def _note_success(ats):
     with _rate_lock:
         _succeeded[ats] = _succeeded.get(ats, 0) + 1
+
+
+def _note_board(tally, ats):
+    with _rate_lock:
+        tally[ats] = tally.get(ats, 0) + 1
+
+
+def _run_request_rows(paused):
+    """SC-100: this run's numbers, one row per site, also printed so the log and the table can be compared."""
+    counts = http.get_counts()
+    rows = {}
+    for ats in sorted(COLLECTORS):
+        row = counts.get(ats) or dict.fromkeys(http.COUNTED, 0)
+        row.update(paused=ats in paused, boards_asked=_boards_asked.get(ats, 0), boards_skipped=_boards_skipped.get(ats, 0))
+        rows[ats] = row
+        print(f"requests {ats}: {row['requests']} sent, {row['refused_429']} refused 429, {row['refused_403']} refused 403, "
+              f"{row['retries']} retries, {row['boards_asked']} boards asked, {row['boards_skipped']} skipped"
+              + (" (paused)" if row["paused"] else ""))
+    return rows
+
+
+def _save_request_counts(conn, run_id, paused):
+    """Save the counts on a connection with nothing pending. Returns a usable connection; never raises."""
+    try:
+        save_run_requests(conn, run_id, _run_request_rows(paused))
+        conn.commit()
+    except Exception as e:  # noqa: BLE001
+        print(f"saving the request counts failed: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}")
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        conn = ensure_conn(conn)
+    return conn
 
 
 def _is_rate_limit(error):
@@ -182,7 +219,9 @@ def _fetch_company(company):
     """
     ats = company["ats_type"]
     if _rate_limited.get(ats, 0) >= RATE_LIMIT_TRIP:
+        _note_board(_boards_skipped, ats)
         return None, AtsBlocked(ats)
+    _note_board(_boards_asked, ats)
     try:
         postings = COLLECTORS[ats](company["ats_identifier"])
     except Exception as e:
@@ -207,7 +246,9 @@ def _fetch_tail(company):
     marker = None
     with _ats_slots.get(ats, threading.Semaphore(2)):
         if _rate_limited.get(ats, 0) >= RATE_LIMIT_TRIP:
+            _note_board(_boards_skipped, ats)
             return None, AtsBlocked(ats)
+        _note_board(_boards_asked, ats)
         try:
             if ats == "workday":
                 # Workday's search is ordered by relevance, not date, so there's no "newest
@@ -382,9 +423,13 @@ def _run(health_alerts):
     global _describer
     conn = get_conn()
     new_postings_by_user = {}  # user_id -> {"ntfy_topic": str, "postings": [...]}
+    run_id, paused, counts_saved = None, set(), False
     try:
         run_id, gap_minutes = start_scheduler_run(conn)
         conn.commit()
+        http.reset_counts()
+        _boards_asked.clear()
+        _boards_skipped.clear()
         if gap_minutes is not None and gap_minutes > MAX_RUN_GAP_MINUTES:
             health_alerts.append(
                 f"Scheduler gap: {gap_minutes / 60:.1f}h since the previous collector run "
@@ -553,8 +598,19 @@ def _run(health_alerts):
             conn = ensure_conn(conn)
 
         _report_descriptions(_describer, health_alerts)
+        conn.commit()
+        conn = _save_request_counts(conn, run_id, paused)
+        counts_saved = True
         finish_scheduler_run(conn, run_id)
         conn.commit()
+    except BaseException:
+        if run_id is not None and not counts_saved:  # a crashed run's numbers matter most: one try to keep them
+            try:
+                conn.rollback()
+                conn = _save_request_counts(ensure_conn(conn), run_id, paused)
+            except Exception:  # noqa: BLE001
+                pass
+        raise
     finally:
         _describer = None
         conn.close()
