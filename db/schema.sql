@@ -601,3 +601,6 @@ CREATE TABLE IF NOT EXISTS alert_emails (
 );
 -- Set for a tester once their ntfy channel is switched off (after the side-by-side week).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ntfy_off BOOLEAN NOT NULL DEFAULT false;
+
+-- SC-106: NULL for the main collector run; the site names for a side job that reads only those.
+ALTER TABLE scheduler_runs ADD COLUMN IF NOT EXISTS only_sites TEXT;

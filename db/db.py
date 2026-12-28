@@ -1384,16 +1384,38 @@ def log_visit(conn, user_id, gap_minutes=30):
         )
 
 
-def start_scheduler_run(conn):
+def start_scheduler_run(conn, only_sites=None):
     """Record that a collector run started. Returns (run_id, minutes since the
-    previous run started, or None if there was none)."""
+    previous main run started, or None if there was none). only_sites marks a narrower side job
+    (SC-106), which must not hide a main run that has stopped."""
     with conn.cursor() as cur:
-        cur.execute("SELECT EXTRACT(EPOCH FROM now() - max(started_at)) / 60 FROM scheduler_runs")
+        cur.execute("SELECT EXTRACT(EPOCH FROM now() - max(started_at)) / 60 FROM scheduler_runs WHERE only_sites IS NULL")
         gap = cur.fetchone()[0]
-        cur.execute("INSERT INTO scheduler_runs DEFAULT VALUES RETURNING id")
+        cur.execute("INSERT INTO scheduler_runs (only_sites) VALUES (%s) RETURNING id", (only_sites,))
         run_id = cur.fetchone()[0]
         cur.execute("DELETE FROM scheduler_runs WHERE started_at < now() - interval '30 days'")
     return run_id, (float(gap) if gap is not None else None)
+
+
+def minutes_since_run_of(conn, only_sites):
+    """Minutes since the side job for these sites last finished a run, or None if it never has."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT EXTRACT(EPOCH FROM now() - max(finished_at)) / 60 FROM scheduler_runs WHERE only_sites = %s",
+                    (only_sites,))
+        minutes = cur.fetchone()[0]
+    return float(minutes) if minutes is not None else None
+
+
+def quiet_next_workday_read(conn):
+    """SC-106: the next read of each Workday board stores what is there without alerting anyone (discovered boards count
+    as never scanned; core ones get the 'rescan' mark), and the pause is lifted. Caller commits. Returns (discovered, core)."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE companies SET full_ingest_at = NULL WHERE ats_type = 'workday' AND tier IN ('hot', 'cold')")
+        discovered = cur.rowcount
+        cur.execute("UPDATE companies SET scan_marker = 'rescan' WHERE ats_type = 'workday' AND tier = 'core'")
+        core = cur.rowcount
+        cur.execute("DELETE FROM ats_cooloff WHERE ats = 'workday'")
+    return discovered, core
 
 
 def finish_scheduler_run(conn, run_id):

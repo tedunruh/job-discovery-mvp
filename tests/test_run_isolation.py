@@ -33,7 +33,7 @@ class RunIsolation(unittest.TestCase):
                    "location": "Remote - United States", "remote_type": "remote", "raw_json": {}, "is_design": True}
         patches = {
             "get_conn": lambda: Conn(),
-            "start_scheduler_run": lambda c: (1, None),
+            "start_scheduler_run": lambda c, only=None: (1, None),
             "get_all_user_role_categories": lambda c: {},
             "get_all_user_keywords": lambda c: {},
             "get_all_user_profiles": lambda c: {},
