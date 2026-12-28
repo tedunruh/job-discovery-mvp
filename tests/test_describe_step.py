@@ -425,6 +425,7 @@ class WorkdayCatchUp(unittest.TestCase):
         step.wide_pending = set(pending)
         scans = []
         with mock.patch.object(rc, "_describer", step), mock.patch.object(rc, "_tail_slot", lambda now=None: 7), \
+             mock.patch.object(rc, "_workday_full_turn", lambda company_id: False), \
              mock.patch.object(rc.workday, "probe_marker", lambda *a: "design:5|product manager:9" if len(a) == 2 else "design:5"), \
              mock.patch.object(rc.workday, "fetch_light", lambda *a: scans.append(a) or []):
             res, _ = rc._fetch_tail(self.board())
@@ -445,6 +446,7 @@ class WorkdayCatchUp(unittest.TestCase):
         step = describe.DescriptionStep(lambda p: True)
         step.wide_pending = {5}
         with mock.patch.object(rc, "_describer", step), mock.patch.object(rc, "_tail_slot", lambda now=None: 7), \
+             mock.patch.object(rc, "_workday_full_turn", lambda company_id: False), \
              mock.patch.object(rc.workday, "probe_marker", lambda *a: "design:5"):
             res, _ = rc._fetch_tail(board)
         self.assertTrue(res["unchanged"])
