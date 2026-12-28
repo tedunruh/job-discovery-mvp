@@ -10,6 +10,7 @@ from flask import g, jsonify, redirect, render_template, request, url_for
 from dashboard.filters import WORK_TYPES, work_type
 from dashboard.skill_filter import apply_skill_cutoff
 from db.db import (
+    get_user_email,
     create_profile_from_legacy,
     get_conn,
     get_open_postings,
@@ -238,6 +239,7 @@ def view_context(conn, user_id, mode, model, saved=None, **extra):
     rows = preview_for(conn, user_id, model)
     ctx = {
         "mode": mode,
+        "email": get_user_email(conn, user_id),   # SC-91: shown in Settings
         "model": model,
         "level_options": LEVEL_OPTIONS,
         "level_label": LEVEL_LABELS.get(model["level"], ANY_LEVEL),

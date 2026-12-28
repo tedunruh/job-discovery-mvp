@@ -1,0 +1,30 @@
+{#- SC-86: the welcome email, from the SC-82 design. Email apps cannot read Field Guide's variables, so the colors are
+    written out; tests/test_welcome_email.py compares the palette ones with the tokens. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>You're in. Here's your link to Scout</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@500;600&amp;family=Fraunces&amp;display=swap">
+</head>
+<body style="margin:0; padding:0; background:#efeeea;">
+<div style="display:none; max-height:0; overflow:hidden;">Your first sign-in link. It works once.</div>
+<div style="background:#efeeea; font-family:'Albert Sans',Helvetica,Arial,sans-serif; font-weight:500; padding:24px 16px 40px; text-align:left;">
+  <div style="max-width:600px; margin:0 auto;">
+    <div style="background:#fefdfd; border:1px solid #e2e0db; border-radius:12px; padding:32px;">
+      <h1 style="margin:0 0 20px; font-family:Fraunces,Georgia,'Times New Roman',serif; font-weight:400; font-size:32px; line-height:1.2; color:#292824;">Your spot on Scout is ready</h1>
+      <p style="margin:0 0 20px; font-size:16px; line-height:1.55; color:#292824;">Thank you for waiting. This link signs you in.</p>
+      <p style="margin:0 0 20px;"><a href="{{ link }}" style="display:inline-block; background:#355447; color:#faf9f7; text-decoration:none; font-size:16px; font-weight:600; line-height:1.2; padding:14px 24px; border-radius:8px;">Sign in to Scout</a></p>
+      <p style="margin:0 0 20px; font-size:14px; line-height:1.5; color:#5f5e5a;">The link works once and expires in {{ hours }} hours. If it has expired, go to scoutmypath.com and enter this email. I'll send a fresh one.</p>
+      <div style="border-top:1px solid #e2e0db; padding-top:20px; margin:0 0 20px;">
+        <h2 style="margin:0 0 8px; font-size:16px; font-weight:600; color:#292824;">What happens next</h2>
+        <p style="margin:0; font-size:16px; line-height:1.55; color:#292824;">Upload your resume and I'll set up a search around your experience. Then I watch the job boards and tell you when something fits.</p>
+      </div>
+      <p style="margin:0; font-size:14px; line-height:1.5; color:#5f5e5a;">Button not working? Paste this into your browser:<br><span style="color:#355447; word-break:break-all;">{{ link }}</span></p>
+    </div>
+    <p style="margin:16px 0 0; padding:0 8px; font-size:14px; line-height:1.5; color:#5f5e5a;">You're getting this because you asked to join Scout at scoutmypath.com. If that wasn't you, ignore this email. Nothing happens unless the link is used.</p>
+  </div>
+</div>
+</body>
+</html>

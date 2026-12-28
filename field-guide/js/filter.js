@@ -6,12 +6,15 @@
 (function () {
   // Specimens marked data-fg-static (the /field-guide gallery) are left alone.
   function filters() { return document.querySelectorAll("details.fg-filter:not([data-fg-static])"); }
+  function shownRows(el) {
+    return Array.prototype.filter.call(el.querySelectorAll("[role=menuitem]"), function (r) { return !r.closest("[hidden]"); });
+  }
 
   document.addEventListener("toggle", function (e) {
     var d = e.target;
     if (!d.matches || !d.matches("details.fg-filter:not([data-fg-static])") || !d.open) return;
     filters().forEach(function (other) { if (other !== d) other.open = false; });
-    var first = d.matches(".fg-account") && d.querySelector("[role=menuitem]");
+    var first = d.matches(".fg-account") && shownRows(d)[0];
     if (first) first.focus();
   }, true);
 
@@ -24,7 +27,7 @@
       return;
     }
     if (!menu) return;
-    var rows = Array.prototype.slice.call(menu.querySelectorAll("[role=menuitem]"));
+    var rows = shownRows(menu);
     var at = rows.indexOf(document.activeElement);
     var to = null;
     if (e.key === "ArrowDown") to = rows[(at + 1) % rows.length];

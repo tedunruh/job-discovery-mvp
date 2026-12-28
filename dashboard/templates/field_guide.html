@@ -6,6 +6,7 @@
   <title>Field Guide — Scout</title>
   {% include "_field_guide_head.html" %}
   <script src="/field-guide/js/filter.js" defer></script>
+  <script src="/field-guide/js/dialog.js" defer></script>
   <style>
     /* Gallery layout only. Every example below uses the real Field Guide classes
        and macros; nothing here restyles a component. */
@@ -552,23 +553,41 @@
     </div>
   </section>
 
+  <section class="spec" data-component="dialog">
+    <div>
+      <h3>Dialog</h3>
+      <p class="spec-use">Use for something short that belongs over the page, like Settings. One at a time, never a dialog on a dialog. It hugs its content and is a bottom sheet on a phone. Focus goes to the heading; Escape, the close button and a click outside close it and focus returns.</p>
+      <code class="spec-code">{% raw %}{% call fg.dialog(id, title, close_label) %}{% endraw %}…{% raw %}{% endcall %}{% endraw %} · .fg-dialog · [data-dialog-open] · /field-guide/js/dialog.js</code>
+    </div>
+    <div class="states">
+      <div class="state state--wide"><span class="state-label">Open</span>
+        {% call fg.dialog("g-dialog", "Settings", "Close settings", static=True) %}
+        <section class="fg-card"><h3 class="fg-card-title">Account</h3><dl class="fg-dialog-fields"><dt>Email</dt><dd>sam.rivera@example.com</dd></dl></section>
+        {% endcall %}
+      </div>
+      <div class="state"><span class="state-label">Opens it</span><button class="fg-button fg-button--secondary" type="button" data-dialog-open="g-dialog-live">Settings</button>
+        {% call fg.dialog("g-dialog-live", "Settings", "Close settings") %}<p>The same dialog, live.</p>{% endcall %}
+      </div>
+    </div>
+  </section>
+
   <section class="spec" data-component="account">
     <div>
       <h3>Account menu</h3>
-      <p class="spec-use">Use in a header that has no room for its actions, as on a phone (SC-75): one 44px icon button that opens Role preferences and Sign out. A real menu: opening it puts focus on the first row, the arrow keys, Home and End move between rows, Escape closes it and returns focus to the button. The page decides where it shows; the dashboard shows it under 680px and the two plain buttons above.</p>
+      <p class="spec-use">Use in a header that has no room for its actions, as on a phone (SC-75): one 44px icon button that opens Role preferences and Settings. A real menu: opening it puts focus on the first row, the arrow keys, Home and End move between rows, Escape closes it and returns focus to the button. The page decides where it shows; the dashboard shows it under 680px and the two plain buttons above.</p>
       <code class="spec-code">{% raw %}{% call fg.account(id, label) %}{% endraw %}&lt;a class="fg-menu-item" role="menuitem"&gt;…{% raw %}{% endcall %}{% endraw %} · .fg-account · /field-guide/js/filter.js</code>
     </div>
     <div class="states">
       <div class="state"><span class="state-label">Closed</span>
-        {% call fg.account("g-account", "Account: role preferences and sign out") %}
+        {% call fg.account("g-account", "Account: role preferences and settings") %}
         <a class="fg-menu-item" role="menuitem" href="#layout">Role preferences</a>
-        <form role="none" action="#layout" onsubmit="return false"><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>
+        <button class="fg-menu-item" role="menuitem" type="button">Settings</button>
         {% endcall %}
       </div>
       <div class="state state--menu"><span class="state-label">Open</span>
-        {% call fg.account("g-account-open", "Account: role preferences and sign out", open=True, static=True) %}
+        {% call fg.account("g-account-open", "Account: role preferences and settings", open=True, static=True) %}
         <a class="fg-menu-item" role="menuitem" href="#layout">Role preferences</a>
-        <form role="none" action="#layout" onsubmit="return false"><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>
+        <button class="fg-menu-item" role="menuitem" type="button">Settings</button>
         {% endcall %}
       </div>
     </div>
@@ -858,7 +877,7 @@
     <div class="states">
       <div class="state state--wide" style="max-width: none; width: 100%">
         <span class="state-label">Ready</span>
-        {% call fg.action_bar("You can change any of this later in Settings.") %}<button class="fg-button fg-button--secondary" type="button">Save and finish later</button><button class="fg-button fg-button--primary" type="button">Looks right, start watching</button>{% endcall %}
+        {% call fg.action_bar("You can change any of this later in Role preferences.") %}<button class="fg-button fg-button--secondary" type="button">Save and finish later</button><button class="fg-button fg-button--primary" type="button">Looks right, start watching</button>{% endcall %}
       </div>
       <div class="state state--wide" style="max-width: none; width: 100%">
         <span class="state-label">Not ready yet</span>
@@ -967,6 +986,6 @@
     </div>
   </section>
 </div>
-<script>/* The panel's specimens are not live: their forms go nowhere. */document.addEventListener("submit", function (e) { if (e.target.closest(".spec")) e.preventDefault(); });</script>
+<script>/* The panel's specimens are not live: their forms go nowhere. */document.addEventListener("submit", function (e) { if (e.target.closest(".spec") && !e.target.closest("dialog:not([data-fg-static])")) e.preventDefault(); });</script>
 </body>
 </html>

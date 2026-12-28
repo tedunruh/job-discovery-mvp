@@ -68,25 +68,39 @@ def verify_magic_link(conn, token):
         return row["user_id"] if row else None
 
 
+def _send(email, subject, text, html=None):
+    """Hand one email to Resend. Raises if it is refused or unreachable."""
+    message = {"from": os.environ.get("RESEND_FROM", "Scout <onboarding@resend.dev>"),
+               "to": [email], "subject": subject, "text": text}
+    if html:
+        message["html"] = html
+    resp = requests.post(RESEND_URL, headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}"},
+                         json=message, timeout=10)
+    resp.raise_for_status()
+
+
 def send_magic_link_email(email, link_url):
     """Send the login link via Resend. If RESEND_API_KEY isn't set, prints
     the link instead - lets the whole flow be tested locally (and on a fresh
     Render/Railway deploy before secrets are configured) without a live
     email account."""
-    api_key = os.environ.get("RESEND_API_KEY")
-    if not api_key:
+    if not os.environ.get("RESEND_API_KEY"):
         print(f"[dev] RESEND_API_KEY not set — magic link for {email}: {link_url}")
         return
+    _send(email, "Your Scout sign-in link",
+          f"Sign in: {link_url}\n\nThis link expires in {MAGIC_LINK_TTL_MINUTES} minutes and works once.")
 
-    resp = requests.post(
-        RESEND_URL,
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "from": os.environ.get("RESEND_FROM", "Scout <onboarding@resend.dev>"),
-            "to": [email],
-            "subject": "Your Scout sign-in link",
-            "text": f"Sign in: {link_url}\n\nThis link expires in {MAGIC_LINK_TTL_MINUTES} minutes and works once.",
-        },
-        timeout=10,
-    )
-    resp.raise_for_status()
+
+class EmailNotConfigured(Exception):
+    """No email key where one is required."""
+
+
+def send_welcome_email(email, text, html, required):
+    """SC-86: the welcome email. `required` (the live site) makes a missing key a failed send, so an approval is never
+    saved without the email and neither the address nor the link is printed to the log."""
+    if not os.environ.get("RESEND_API_KEY"):
+        if required:
+            raise EmailNotConfigured()
+        print("[dev] RESEND_API_KEY not set — welcome email not sent")
+        return
+    _send(email, "You're in. Here's your link to Scout", text, html)

@@ -47,6 +47,7 @@ from db.db import create_session, get_conn  # noqa: E402
 BASELINE_PATH = os.path.join(ROOT, "scripts", "quality_baseline.json")
 TEST_EMAIL = "quality-check@example.invalid"
 TEST_EMAIL_SETUP = "quality-check-setup@example.invalid"  # never onboarded: sees the profile setup view
+REQUEST_EMAIL = "quality-check-request@example.com"
 # Narrowest supported phone is 360 (small Android). 320 (iPhone SE 1st gen) was dropped
 # deliberately: the three toolbar items can't fit one line in its 288px of content.
 VIEWPORTS = [(360, 740), (390, 844), (768, 1024), (800, 600), (1280, 800), (1440, 900)]
@@ -141,6 +142,18 @@ def set_owner(user_id, on):
     conn.close()
 
 
+def set_request(on):
+    """SC-87b: a throwaway request to join, so the Requests tab has a row to check; removed afterwards."""
+    conn = get_conn()
+    with conn.cursor() as cur:
+        if on:
+            cur.execute("INSERT INTO access_requests (email) VALUES (%s) ON CONFLICT (email) DO NOTHING", (REQUEST_EMAIL,))
+        else:
+            cur.execute("DELETE FROM access_requests WHERE email = %s", (REQUEST_EMAIL,))
+    conn.commit()
+    conn.close()
+
+
 def check_admin(browser, base, token, user_id, other_id):
     """SC-87a: the owner's People page at every size, its confirm step, and that a non-owner gets a 404."""
     ctx = browser.new_context()
@@ -155,19 +168,23 @@ def check_admin(browser, base, token, user_id, other_id):
     check(doubled.status == 404, "a doubled slash under /admin is not found for a non-owner", f"status {doubled.status}")
     ctx.close()
     set_owner(user_id, True)
+    set_request(True)
     try:
         for (w, h) in VIEWPORTS:
             mobile = w < MOBILE_MAX_WIDTH
             ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
             ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
             page = ctx.new_page()
-            for path in ("/admin", f"/admin?confirm={other_id}"):
+            for path in ("/admin", "/admin?tab=people", f"/admin?confirm={other_id}"):
                 response = page.goto(base + path, wait_until="load")
                 check(response.status == 200, f"owner opens {path}  [@{w}]", f"status {response.status}")
                 check_page_basics(page, path, w)
                 if w == VIEWPORTS[-1][0]:
                     check_typefaces(page, path)
                     check_control_heights(page)
+            page.goto(base + "/admin", wait_until="load")
+            check(page.locator("form[action$='/approve'] button").count() >= 1, f"/admin shows a request with Approve  [@{w}]")
+            page.goto(base + "/admin?tab=people", wait_until="load")
             people = page.evaluate("document.querySelectorAll('.fg-list-row').length")
             check(people >= 2, f"/admin lists the accounts  [@{w}]", f"{people} rows")
             page.goto(base + "/", wait_until="load")
@@ -175,6 +192,7 @@ def check_admin(browser, base, token, user_id, other_id):
             ctx.close()
     finally:
         set_owner(user_id, False)
+        set_request(False)
 
 
 def find_chromium():
@@ -193,6 +211,61 @@ def find_chromium():
 def settle(page):
     """Wait for run-once CSS animations to finish so rects are final."""
     page.evaluate("Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))")
+
+
+def check_settings_dialog(browser, base, token):
+    """SC-91: Settings opens a dialog that fits, takes focus, closes by Escape, the scrim and its button, and returns
+    focus; without scripts a plain Sign out button shows instead."""
+    for (w, h) in VIEWPORTS:
+        mobile = w < MOBILE_MAX_WIDTH
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
+        ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
+        page = ctx.new_page()
+        for path in ("/", "/profile"):
+            tag = f"{path} settings @{w}"
+            page.goto(base + path, wait_until="load")
+            opener = "[data-dialog-open='settings']"
+            if path == "/" and w <= 680:
+                page.click("#account-menu > summary")
+                opener = "#account-menu " + opener
+                came_from = "#account-menu > summary"
+            else:
+                if path == "/":
+                    opener = ".header-wide " + opener
+                else:
+                    opener = (".header-narrow" if w <= 680 else ".header-wide") + opener
+                came_from = opener
+            page.click(opener)
+            box = page.evaluate("(() => { const d = document.getElementById('settings'); const r = d.getBoundingClientRect(); return {open: d.open, l: r.left, r: r.right, t: r.top, b: r.bottom, focus: document.activeElement.textContent.trim()}; })()")
+            check(box["open"] and box["focus"] == "Settings", f"Settings opens and focus goes to its heading  [{tag}]", str(box))
+            check(box["l"] >= 0 and box["r"] <= w and box["t"] >= 0 and box["b"] <= h + 1, f"the dialog fits the screen  [{tag}]", str(box))
+            if mobile:
+                check(abs(box["b"] - h) <= 1, f"on a phone it sits at the foot of the screen  [{tag}]", str(box))
+            page.keyboard.press("Escape")
+            check(not page.evaluate("document.getElementById('settings').open"), f"Escape closes it  [{tag}]")
+            try:   # the dialog's close event, which returns focus, is queued: give it a moment
+                page.wait_for_function("(s) => document.activeElement === document.querySelector(s)", arg=came_from, timeout=2000)
+                returned = True
+            except Exception:
+                returned = False
+            check(returned, f"...and focus returns  [{tag}]")
+            if came_from != opener:
+                page.click("#account-menu > summary")
+            page.click(opener)
+            page.mouse.click(5, 5)
+            check(not page.evaluate("document.getElementById('settings').open"), f"a click outside closes it  [{tag}]")
+            if came_from != opener:
+                page.click("#account-menu > summary")
+            page.click(opener)
+            page.click("#settings button[aria-label='Close settings']")
+            check(not page.evaluate("document.getElementById('settings').open"), f"the close button closes it  [{tag}]")
+        ctx.close()
+    ctx = browser.new_context(java_script_enabled=False)
+    ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
+    page = ctx.new_page()
+    page.goto(base + "/profile", wait_until="load")
+    check(page.locator("form[data-dialog-fallback] button").first.is_visible(), "without scripts, Sign out is on the page")
+    ctx.close()
 
 
 def check_page_basics(page, path, w):
@@ -1292,7 +1365,7 @@ def check_phone(browser, base, token):
     check(abs(m["band"] - 150) <= 1, f"the Sage band is about 150px  [{tag}]", f"{m['band']}px")
     check(m["wide"] and all(d == "none" for d in m["wide"]), f"the two header buttons give way to the account menu  [{tag}]", str(m["wide"]))
     check(m["account"]["w"] >= 44 and m["account"]["h"] >= 44, f"the account button is at least 44px square  [{tag}]", str(m["account"]))
-    check(m["account"]["label"] == "Account: role preferences and sign out" and m["account"]["popup"] == "menu",
+    check(m["account"]["label"] == "Account: role preferences and settings" and m["account"]["popup"] == "menu",
           f"the account button has its name and says it opens a menu  [{tag}]", str(m["account"]))
     if m["voice"]:
         check(m["voice"]["size"] == "16px" and m["voice"]["margin"] == "0px", f"Scout's line is 16px with no margin  [{tag}]", str(m["voice"]))
@@ -1335,7 +1408,7 @@ def check_phone(browser, base, token):
     first_text = page.evaluate("document.activeElement.textContent.trim()")
     check(first_text == "Role preferences", f"opening the account menu puts focus on its first row  [{tag}]", first_text)
     page.keyboard.press("ArrowDown")
-    check(page.evaluate("document.activeElement.textContent.trim()") == "Sign out", f"the arrow key moves to the next row  [{tag}]")
+    check(page.evaluate("document.activeElement.textContent.trim()") == "Settings", f"the arrow key moves to the next row  [{tag}]")
     page.keyboard.press("ArrowDown")
     check(page.evaluate("document.activeElement.textContent.trim()") == "Role preferences", f"...and wraps around  [{tag}]")
     box = page.evaluate("(() => { const m = document.querySelector('#account-menu .fg-menu').getBoundingClientRect(); const x = (m.left + m.right) / 2, y = m.top + 20; return { l: m.left, r: m.right, t: m.top, b: m.bottom, hit: !!document.elementFromPoint(x, y).closest('#account-menu .fg-menu') }; })()")
@@ -1962,6 +2035,7 @@ def main():
             check_pay(browser, base, token)
             check_alerts_switch_no_js(browser, base, token)
             check_admin(browser, base, token, user_id, setup_id)
+            check_settings_dialog(browser, base, token)
             header_infos = {}
             for (w, h) in VIEWPORTS:
                 mobile = w < MOBILE_MAX_WIDTH

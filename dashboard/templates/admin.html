@@ -17,16 +17,39 @@
 <body class="fg-page">
   <main class="fg-shell admin-main">
     {% call fg.header() %}<a class="fg-button fg-button--ghost" href="/">Back to dashboard</a>{% endcall %}
+    {%- if tab == "requests" %}
+    {{ fg.intro("People", "Requests to join. Approve makes the account and sends the welcome email. Decline sends nothing.") }}
+    {%- else %}
     {{ fg.intro("People", "Everyone with an account. Removing someone signs them out everywhere and stops their alerts; their data is kept, and Restore brings it all back.") }}
+    {%- endif %}
+    {{ fg.tabs("People", [("Requests", waiting|length, "/admin", tab == "requests"), ("People", people|length, "/admin?tab=people", tab == "people")]) }}
     {%- if message %}
     <p class="fg-message fg-message--success" role="status">{{ message }}</p>
     {%- endif %}
+    {%- if problem %}
+    <p class="fg-message fg-message--attention" role="alert">{{ problem }}</p>
+    {%- endif %}
+    {%- if topic %}
+    <p class="fg-lede">Their alert channel, to send them privately: {{ topic }}</p>
+    {%- endif %}
+    {%- if tab == "requests" %}
+    <ul class="fg-list" aria-label="Requests to join">
+      {%- for r in waiting %}
+        {% call fg.list_row(r.email, r.meta) %}
+          <form method="post" action="/admin/requests/{{ r.id }}/approve"><button class="fg-button fg-button--primary" type="submit">Approve</button></form>
+          <form method="post" action="/admin/requests/{{ r.id }}/decline"><button class="fg-button fg-button--secondary" type="submit">Decline</button></form>
+        {% endcall %}
+      {%- else %}
+      <li class="fg-list-empty">No one is waiting.</li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
     <ul class="fg-list" aria-label="People">
       {%- for p in people %}
         {%- if confirm == p.id and not p.me and not p.revoked_at %}
         {% call fg.list_row(p.email, "Remove access for " ~ p.email ~ "? They are signed out everywhere and stop getting alerts. Their data is kept.") %}
           <form method="post" action="/admin/people/{{ p.id }}/remove"><button class="fg-button fg-button--primary" type="submit">Remove</button></form>
-          <a class="fg-button fg-button--ghost" href="/admin">Cancel</a>
+          <a class="fg-button fg-button--ghost" href="/admin?tab=people">Cancel</a>
         {% endcall %}
         {%- elif p.me %}
         {{ fg.list_row(p.email ~ " (you)", p.meta, p.detail) }}
@@ -43,6 +66,7 @@
       <li class="fg-list-empty">No accounts yet.</li>
       {%- endfor %}
     </ul>
+    {%- endif %}
   </main>
 </body>
 </html>

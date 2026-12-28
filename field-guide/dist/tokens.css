@@ -17,6 +17,7 @@
   --fg-color-surface-raised: var(--fg-color-palette-parchment);
   --fg-color-surface-card: var(--fg-color-palette-parchment-light);
   --fg-color-surface-hover: rgb(41 40 36 / 0.1);
+  --fg-color-surface-scrim: rgb(41 40 36 / 0.4);
 
   /* color.text */
   --fg-color-text-primary: var(--fg-color-palette-ink);
@@ -50,6 +51,7 @@
 
   /* shadow */
   --fg-shadow-raised: 4px 4px 6px rgb(0 0 0 / 0.16);
+  --fg-shadow-dialog: 0 24px 64px rgb(41 40 36 / 0.24);
 
   /* radius */
   --fg-radius-sm: 4px;

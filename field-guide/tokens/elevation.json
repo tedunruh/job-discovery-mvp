@@ -5,6 +5,10 @@
     "raised": {
       "$value": "4px 4px 6px rgb(0 0 0 / 0.16)",
       "$description": "Dropdown menus (Figma dashboard 117:2047)."
+    },
+    "dialog": {
+      "$value": "0 24px 64px rgb(41 40 36 / 0.24)",
+      "$description": "A dialog over the page (SC-83 design)."
     }
   }
 }

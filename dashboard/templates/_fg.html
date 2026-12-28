@@ -62,6 +62,18 @@
 </details>
 {%- endmacro %}
 
+{#- Dialog over the page (SC-91). The body is the call block. Open it with any button carrying data-dialog-open="id"
+    (field-guide/js/dialog.js); the close button and Escape close it. `static` draws it in place, for the gallery. -#}
+{% macro dialog(id, title, close_label, static=False) -%}
+<dialog class="fg-dialog" id="{{ id }}" aria-labelledby="{{ id }}-heading"{% if static %} open data-fg-static{% endif %}>
+  <div class="fg-dialog-head">
+    <h2 class="fg-display fg-display--page" id="{{ id }}-heading" tabindex="-1" data-dialog-title>{{ title }}</h2>
+    <form method="dialog"><button class="fg-icon-button" aria-label="{{ close_label }}">{{ icon_close() }}</button></form>
+  </div>
+  <div class="fg-dialog-body">{{ caller() }}</div>
+</dialog>
+{%- endmacro %}
+
 {#- ===================== Profile components (SC-46) ===================== -#}
 
 {#- Page header, on every page: the Scout wordmark (36px) first, then one or two actions at the end

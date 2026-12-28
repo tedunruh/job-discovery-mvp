@@ -15,17 +15,20 @@ class Header(Base):
 
     def test_a_wide_screen_keeps_both_buttons_and_the_phone_gets_one_account_menu(self):
         self.assertIn('<span class="header-wide"><a class="fg-button fg-button--ghost" href="/profile">Role preferences</a>', self.html)
-        self.assertIn('<form method="post" action="/logout"><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form></span>', self.html)
+        self.assertIn('<button class="fg-button fg-button--secondary" type="button" data-dialog-open="settings" hidden>Settings</button>', self.html)
+        self.assertIn('<form method="post" action="/logout" data-dialog-fallback><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form></span>', self.html)
         self.assertIn('<details class="fg-filter fg-account" id="account-menu">', self.html)
 
     def test_the_account_button_is_named_and_says_it_opens_a_menu(self):
-        self.assertIn('<summary class="fg-icon-button" aria-label="Account: role preferences and sign out" aria-haspopup="menu">', self.html)
+        self.assertIn('<summary class="fg-icon-button" aria-label="Account: role preferences and settings" aria-haspopup="menu">', self.html)
 
-    def test_the_menu_is_a_real_menu_with_two_rows(self):
+    def test_the_menu_is_a_real_menu_with_two_rows_shown(self):
         menu = re.search(r'<div class="fg-menu" role="menu"[^>]*>(.*?)</div>', self.html, re.S).group(1)
-        self.assertEqual(re.findall(r'role="menuitem"', menu), ['role="menuitem"', 'role="menuitem"'])
+        # Role preferences and Settings; the third (Sign out) shows only when the dialog script is not running
+        self.assertEqual(len(re.findall(r'role="menuitem"', menu)), 3)
+        self.assertIn('<button class="fg-menu-item" role="menuitem" type="button" data-dialog-open="settings" hidden>Settings</button>', menu)
         self.assertIn('<a class="fg-menu-item" role="menuitem" href="/profile">Role preferences</a>', menu)
-        self.assertIn('<form role="none" method="post" action="/logout"><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>', menu)
+        self.assertIn('<form role="none" method="post" action="/logout" data-dialog-fallback><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>', menu)
 
 
 class Filters(Base):
