@@ -117,7 +117,6 @@ class WebAlerts:
         self.waiting = {}              # user_id -> postings for the end-of-run email
         self.gone = set()
         self.failed = 0
-        self.unreached = set()         # has a device on, but no push got through this run
 
     @classmethod
     def load(cls, conn, users):
@@ -155,8 +154,6 @@ class WebAlerts:
         if self.devices.get(user_id):
             if self.push(user_id, *new_jobs_message(postings)):
                 return
-            if self.devices.get(user_id):
-                self.unreached.add(user_id)
         if emails_on() and self.emails.get(user_id):  # no device, or none took it: the email backup
             self.waiting.setdefault(user_id, []).extend(postings)
 
@@ -200,7 +197,9 @@ class WebAlerts:
         for user_id in sorted(set(self.waiting) | set(queued)):
             fresh = self.waiting.pop(user_id, [])
             address, held_ids, held = queued.get(user_id) or (self.emails.get(user_id), [], [])
-            if (self.devices.get(user_id) and user_id not in self.unreached) or not address:  # a device is on: no email
+            # A held role stays until it is emailed, even if the person has a device: it is held because that device did
+            # not take it. Turning alerts on clears the queue (dashboard/alerts.py).
+            if not address:
                 delete_queued_alert_emails(conn, held_ids)
             elif user_id in recent or sent_today >= cap:
                 over_cap += 1 if fresh and user_id not in recent else 0

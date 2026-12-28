@@ -1551,6 +1551,12 @@ def get_queued_alert_emails(conn, max_age_hours=24):
         return out
 
 
+def clear_queued_alert_emails(conn, user_id):
+    """Alerts are on for a device now: nothing waits for an email any more. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM alert_email_queue WHERE user_id = %s", (user_id,))
+
+
 def delete_queued_alert_emails(conn, ids):
     if ids:
         with conn.cursor() as cur:

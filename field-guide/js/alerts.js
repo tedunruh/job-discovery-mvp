@@ -66,7 +66,7 @@
       var which = part.getAttribute("data-view");
       part.hidden = which !== name && !(listToo && which === "on");
     });
-    $("[data-alerts-word]").textContent = { on: "On", asking: "Waiting", blocked: "Blocked here" }[name] || (emails ? "Off · by email" : "Off");
+    $("[data-alerts-word]").textContent = { on: "On", asking: "Waiting", blocked: "Blocked here" }[name] || (emails && !devices.length ? "Off · by email" : "Off");
     var line = $("[data-alerts-email]");
     line.textContent = emails ? EMAIL_LINES[devices.length ? "on" : name] || "" : "";
     line.hidden = !line.textContent;
@@ -186,7 +186,8 @@
     var form = e.target, here = devices.filter(isHere)[0];
     if (form.getAttribute("action") !== "/logout" || !here) return;
     e.preventDefault();
-    var off = ask("/alerts/off", { id: here.id }).then(function () { return mine.unsubscribe(); });
+    // Both, each on its own: if Scout can't be told, the browser still unsubscribes and the next push finds it gone.
+    var off = Promise.all([ask("/alerts/off", { id: here.id }).catch(function () {}), mine.unsubscribe()]);
     var slow = new Promise(function (done) { setTimeout(done, 4000); });  // never keep someone from signing out
     Promise.race([off, slow]).catch(function () {}).then(function () { form.submit(); });
   });

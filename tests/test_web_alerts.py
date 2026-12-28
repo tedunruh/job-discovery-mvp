@@ -100,10 +100,11 @@ class WhoGetsWhat(unittest.TestCase):
         self.assertEqual(fakes["delete_queued_alert_emails"].call_args.args[1], [7])
         fakes["record_alert_email"].assert_called_once()
 
-    def test_held_roles_are_dropped_once_a_device_is_on(self):
-        fakes, _ = self.finish(self.web({1: [SUB]}), queued={1: ("a@example.test", [7], [JOB])})
+    def test_a_role_held_for_a_failing_device_survives_a_quiet_run(self):
+        web = self.web({1: [SUB]})  # a new run: nothing says the push failed last time
+        fakes, _ = self.finish(web, queued={1: ("a@example.test", [7], [JOB])}, recent={1})
+        fakes["delete_queued_alert_emails"].assert_not_called()
         fakes["_send_email"].assert_not_called()
-        self.assertEqual(fakes["delete_queued_alert_emails"].call_args.args[1], [7])
 
     def test_a_gone_device_is_forgotten_and_not_tried_again(self):
         web = self.web({1: [SUB]})

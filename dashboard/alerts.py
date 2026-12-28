@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 from flask import g, jsonify, request, send_from_directory
 
 import webpush
-from db.db import (delete_push_endpoint, delete_push_subscription, get_conn, get_push_subscriptions,
-                   save_push_subscription)
+from db.db import (clear_queued_alert_emails, delete_push_endpoint, delete_push_subscription, get_conn,
+                   get_push_subscriptions, save_push_subscription)
 
 LOCAL_TZ = ZoneInfo("America/Chicago")
 DEVICE_NAME_LIMIT = 60
@@ -74,7 +74,11 @@ def register_alerts(app, require_login):
         device = _text(data.get("device"), DEVICE_NAME_LIMIT) or "A device"
         if not (webpush.allowed_endpoint(endpoint) and p256dh and auth):
             return jsonify(error="not a subscription"), 400
-        _with_conn(lambda conn: save_push_subscription(conn, g.user_id, endpoint, p256dh, auth, device))
+        def turn_on(conn):
+            save_push_subscription(conn, g.user_id, endpoint, p256dh, auth, device)
+            clear_queued_alert_emails(conn, g.user_id)
+
+        _with_conn(turn_on)
         return jsonify(devices=_devices(g.user_id))
 
     @app.route("/alerts/off", methods=["POST"])
