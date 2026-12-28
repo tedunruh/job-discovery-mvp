@@ -161,6 +161,11 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-103 (overnight 12/25):** `python scripts/benchmark_check.py` says, for each of the ten benchmark roles, whether the board is listed, the role was collected, and which filter hides it. Read-only.
 
 - **SC-99, Rippling (12/27):** read from `api.rippling.com` since the old address started showing a browser check on 12/17.
+- **SC-99, Greenhouse (12/27, PR #65):** boards are picked by how long since each was checked, at most 422 a run plus the core ones.
+- **SC-87 follow-up merged (12/27, PR #61).** The `is_owner` column is on Neon and set on Ted's account.
+- **SC-87b and SC-86 (12/27):** `/admin` opens on a Requests tab. Approve makes the account and sends the welcome email with a 24-hour sign-in link; if the email cannot
+  be sent, nothing is saved. Decline sends nothing. Still to do (Ted): a DMARC TXT record, and check where a real welcome email lands at two email providers.
+- **SC-91 (12/27):** the header's Sign out is now Settings: email, Sign out, Sign out everywhere, and a Plan section that says Free. Nothing can be bought.
 
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
@@ -168,7 +173,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
   from the resume's facts (the prompt forbids invented reasons; a judgement call).
 - **Watch Workday:** the pause does not lift a block by itself. If it is still refused after a day or two, the fallback is sending it from another
   network (costs money). Runbook: `DELETE FROM ats_cooloff WHERE ats = 'workday'` lifts a pause by hand.
-- **Health topic is public:** `NTFY_HEALTH_TOPIC` is a plain Actions variable printed in public run logs; make it a secret and rotate the topic.
+- **Alert channels (12/27):** both are now private (new names, the public variables deleted). Ted has not yet subscribed to the new names on a phone, so job alerts and outage warnings do not arrive until then.
 - **Resume text drops ligatures:** pypdf drops "ti", "tt" and "fi" letter pairs in `user_resumes.text` ("foundatons"), which can mislabel a requirement as
   Not in your resume; not fixed.
 - **More boards:** a later Common Crawl crawl, or checking cold boards more often than the ~4h rotation.

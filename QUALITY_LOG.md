@@ -1913,3 +1913,16 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rule:** a night run that cannot push leaves its change somewhere the next run can read, such as the card itself.
 **Verification:** 881 unit tests (4 skipped), including a simulated 12 hours of late runs (hot under 3 h, cold under 5 h). Production counts: 1,471 hot and 3,813 cold boards, which needs exactly 422 a run if every run is on time, so late runs stretch the waits a little.
 **Not verified:** whether about 503 requests a run stays under Greenhouse's limit (the next 20 runs show it). `quality_check.py` not run: no screen changed.
+
+### 2026-12-27 — SC-87b and SC-86: the Requests tab and the welcome email
+**What shipped.** `/admin` opens on waiting requests. Approve makes the account and sends the welcome email with a 24-hour sign-in link; a failed send saves nothing. Decline sends nothing.
+**Rework count:** 1. An edit removed an import the page still needed; a test caught it.
+**Verification:** unit tests; on a Neon branch with the send replaced: a refused send left no account and the request waiting, two presses sent one email, the link worked once and lasts 24 hours. `quality_check.py`.
+**Not verified:** no real email sent, so delivery and how it looks in a mail app are unchecked. No independent check.
+
+### 2026-12-27 — SC-91: Settings, payments switched off
+**What shipped.** Settings replaces Sign out in the header: email, Sign out, Sign out everywhere, and a Plan section that says Free. New Field Guide dialog.
+**Rework count:** 1. Four older tests expected Sign out in the header, and the dialog template did not import its macros.
+**Rule:** an included template imports what it uses, not what the page happens to have.
+**Verification:** unit tests, sign out everywhere on a Neon branch, `quality_check.py` (the dialog fits, takes and returns focus, closes three ways, and Sign out shows without scripts).
+**Not verified:** a real phone and a screen reader. No independent check.
