@@ -243,7 +243,12 @@ def check_settings_dialog(browser, base, token):
                 check(abs(box["b"] - h) <= 1, f"on a phone it sits at the foot of the screen  [{tag}]", str(box))
             page.keyboard.press("Escape")
             check(not page.evaluate("document.getElementById('settings').open"), f"Escape closes it  [{tag}]")
-            check(page.evaluate("(s) => document.activeElement === document.querySelector(s)", came_from), f"...and focus returns  [{tag}]")
+            try:   # the dialog's close event, which returns focus, is queued: give it a moment
+                page.wait_for_function("(s) => document.activeElement === document.querySelector(s)", arg=came_from, timeout=2000)
+                returned = True
+            except Exception:
+                returned = False
+            check(returned, f"...and focus returns  [{tag}]")
             if came_from != opener:
                 page.click("#account-menu > summary")
             page.click(opener)
