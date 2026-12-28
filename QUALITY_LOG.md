@@ -1932,3 +1932,9 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rework count:** 0. Written from the card, because the cloud run's patch could not be read from the Mac.
 **Verification:** unit tests; on a Neon branch the table block ran twice, a small real run saved 8 requests where 8 were sent, and deleting the run removed its rows.
 **Not verified:** a full production run against its log (the next runs show it). `quality_check.py` not run for this change: no screen changed.
+
+### 2026-12-28 — SC-91: Settings window matched to its design
+**What shipped.** "Free" is large (`--fg-font-size-4xl`), the gap between the two cards is `--fg-space-5`, and the close X is the designed 18px drawn icon.
+**Rework count:** 1. SC-91 first shipped without a side-by-side comparison with the design frames.
+**Root cause:** the screen checks compare against the last build, not against the design, so a wrong first build passes. Compare sizes and spacing with the frame before the first pull request.
+**Verification:** `quality_check.py` 840/840; screenshots at 1280 and 390 wide.
