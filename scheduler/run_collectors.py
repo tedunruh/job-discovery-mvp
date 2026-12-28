@@ -78,7 +78,7 @@ WORKDAY_BIG_EVERY = 8
 TAIL_CHUNK = 48  # boards fetched per batch: the time budget is only checked between batches, and a batch
 # of Workday first scans (several seconds each) must not be able to overrun it by minutes
 # Per-ATS cap on simultaneous requests, so a few thousand boards don't hammer one host.
-TAIL_PER_ATS = {"greenhouse": 8, "ashby": 5, "lever": 4, "workable": 4, "rippling": 4, "workday": 3}
+TAIL_PER_ATS = {"greenhouse": 4, "ashby": 5, "lever": 4, "workable": 4, "rippling": 4, "workday": 3}
 TAIL_COMMIT_EVERY = 100
 # An ATS that answers this many requests in one run with 429/403 is rate-limiting or blocking
 # us. Stop asking it for the rest of the run (the boards stay first in line for the next
@@ -93,6 +93,10 @@ COOLOFF_MINUTES = (60, 120, 240, 360)
 # after one pause stays quiet; the first alert is on the second refusal in a row, and the next one a day later.
 ALERT_EVERY_HOURS = 24
 WORKABLE_EVERY = 2  # hot Workable boards are checked every Nth run (they rarely post)
+# Greenhouse refused us after a few hundred boards in a run and stayed closed for hours, so it is asked for fewer, picked
+# by how long since each was checked rather than by the clock (a late or missed run then costs nothing). SC-99.
+GREENHOUSE_DUE_HOURS = {"hot": 2, "cold": 4}
+GREENHOUSE_TAIL_CAP = 422   # with the ~81 core Greenhouse boards, about 503 requests a run
 # Past this, don't start more tail work this run (the next run picks it up); keeps a run
 # well inside the 15 min cadence even if an ATS is slow.
 TAIL_TIME_BUDGET_SECONDS = 600
@@ -136,6 +140,8 @@ def _is_rate_limit(error):
 def _note_rate_limit(ats, error):
     status = getattr(getattr(error, "response", None), "status_code", None)
     if status in (429, 403):
+        retry = (getattr(error.response, "headers", None) or {}).get("Retry-After")
+        print(f"  {ats} refused a request: status {status}, Retry-After {retry or 'not given'}")
         with _rate_lock:
             _rate_limited[ats] = _rate_limited.get(ats, 0) + 1
 
@@ -293,10 +299,14 @@ def settle_cooloffs(conn, before, health_alerts):
 
 def select_tail(companies, now=None):
     """Which discovered boards this run scans: every hot one, plus the cold ones whose id falls
-    in this run's slice (a stateless rotation: each cold board comes up once per COLD_SLICES runs)."""
+    in this run's slice (a stateless rotation: each cold board comes up once per COLD_SLICES runs).
+    Greenhouse is different: see select_greenhouse."""
+    now = time.time() if now is None else now
     slot = _tail_slot(now)
-    picked = []
+    picked = select_greenhouse([c for c in companies if c["ats_type"] == "greenhouse"], now)
     for c in companies:
+        if c["ats_type"] == "greenhouse":
+            continue
         if c["tier"] == "hot":
             # Workday tenants cost a request each even when nothing changed, and there are
             # hundreds: check each every WORKDAY_EVERY runs (30 min) instead of every run.
@@ -310,6 +320,21 @@ def select_tail(companies, now=None):
         elif c["tier"] == "cold" and c["id"] % COLD_SLICES == slot:
             picked.append(c)
     return picked
+
+
+def select_greenhouse(boards, now):
+    """The discovered Greenhouse boards that are due (never checked, or not for GREENHOUSE_DUE_HOURS of their tier),
+    longest overdue first, at most GREENHOUSE_TAIL_CAP. `now` is seconds since the epoch."""
+    due = []
+    for c in boards:
+        if c["tier"] not in GREENHOUSE_DUE_HOURS:
+            continue
+        last = c.get("last_checked_at")
+        overdue = float("inf") if last is None else now - last.timestamp() - GREENHOUSE_DUE_HOURS[c["tier"]] * 3600
+        if overdue >= 0:
+            due.append((overdue, c))
+    due.sort(key=lambda pair: -pair[0])
+    return [c for _, c in due[:GREENHOUSE_TAIL_CAP]]
 
 
 def _deliver(new_postings_by_user, health_alerts):
