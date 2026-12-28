@@ -1961,3 +1961,9 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** `scripts/push_needs.py` (dry run unless `--send`), `notify_needs_you` on the health channel, held until 7 AM Central, at most one a night.
 **Rework count:** 0.
 **Not verified:** a real push on the phone, and ntfy holding a message overnight.
+
+### 2026-12-28 — SC-106: ask Workday slowly from Render
+**What shipped.** One Workday request every 3s, 20s wait and four tries after a refusal, pause only on 5 refused boards in a row, smaller batches and fewer descriptions in the Workday job.
+**Rework count:** 1 (the first live run was refused 29 of 39 and paused).
+**Root cause:** the go/no-go test sent 10 requests; the real run sends hundreds, and Workday's refusals only show at volume. Test a rate limit at the volume the job will use.
+**Verification:** unit tests; two 30-request probes from Render (19/30 answered at one per 4s; 8 of 16 refusals answered 20s later).
