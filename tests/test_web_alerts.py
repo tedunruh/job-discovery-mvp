@@ -86,6 +86,15 @@ class WhoGetsWhat(unittest.TestCase):
         web.new_jobs.assert_called_once()
 
 
+class Sending(unittest.TestCase):
+    def test_an_unset_secret_still_sends_from_a_real_address(self):
+        # A workflow passes an unset secret as "", which a default argument would not replace.
+        with mock.patch.dict(os.environ, {"RESEND_API_KEY": "test", "RESEND_FROM": ""}), \
+             mock.patch.object(web_alerts.requests, "post") as post:
+            web_alerts._send_email("a@example.test", "s", "t", "h")
+        self.assertIn("@resend.dev", post.call_args.kwargs["json"]["from"])
+
+
 class CheckIns(unittest.TestCase):
     NOW = datetime(2026, 12, 28, 18, 0, tzinfo=timezone.utc)
 

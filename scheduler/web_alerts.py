@@ -103,7 +103,7 @@ def email_content(postings):
 
 def _send_email(to, subject, text, body):
     resp = requests.post(RESEND_URL, headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}"}, timeout=10,
-                         json={"from": os.environ.get("RESEND_FROM", "Scout <onboarding@resend.dev>"), "to": [to],
+                         json={"from": os.environ.get("RESEND_FROM") or "Scout <onboarding@resend.dev>", "to": [to],
                                "subject": subject, "text": text, "html": body})
     resp.raise_for_status()
 
