@@ -986,6 +986,6 @@
     </div>
   </section>
 </div>
-<script>/* The panel's specimens are not live: their forms go nowhere. */document.addEventListener("submit", function (e) { if (e.target.closest(".spec")) e.preventDefault(); });</script>
+<script>/* The panel's specimens are not live: their forms go nowhere. */document.addEventListener("submit", function (e) { if (e.target.closest(".spec") && !e.target.closest("dialog:not([data-fg-static])")) e.preventDefault(); });</script>
 </body>
 </html>

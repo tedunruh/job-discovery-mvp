@@ -246,6 +246,11 @@ def check_settings_dialog(browser, base, token):
             page.click(opener)
             page.mouse.click(5, 5)
             check(not page.evaluate("document.getElementById('settings').open"), f"a click outside closes it  [{tag}]")
+            if came_from != opener:
+                page.click("#account-menu > summary")
+            page.click(opener)
+            page.click("#settings button[aria-label='Close settings']")
+            check(not page.evaluate("document.getElementById('settings').open"), f"the close button closes it  [{tag}]")
         ctx.close()
     ctx = browser.new_context(java_script_enabled=False)
     ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
