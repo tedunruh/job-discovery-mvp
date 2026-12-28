@@ -165,7 +165,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-87 follow-up merged (12/27, PR #61).** The `is_owner` column is on Neon and set on Ted's account.
 - **SC-87b and SC-86 (12/27):** `/admin` opens on a Requests tab. Approve makes the account and sends the welcome email with a 24-hour sign-in link; if the email cannot
   be sent, nothing is saved. Decline sends nothing. Still to do (Ted): a DMARC TXT record, and check where a real welcome email lands at two email providers.
-- **SC-106 (12/28):** Workday is read by the Render cron job `workday-test` (`COLLECT_ONLY=workday`), GitHub skips it (`COLLECT_SKIP`). **It does not work well enough:** even at one request every 3s, Workday refused about half (40 of 79) and the job paused itself; a few boards an hour at best. Next: decide between leaving it, turning it off, or paying for job data.
+- **SC-106 (12/28):** Workday is read by the Render cron job `workday-test` (`COLLECT_ONLY=workday`); GitHub skips it. Workday refused about half of requests from Render even when asked slowly, so each board is now checked every 2 hours, 8 AM Eastern to 8 PM Pacific. Check on 12/29 how many of the 289 boards were read.
 - **SC-93 (12/28):** `scripts/push_needs.py` sends one phone push for urgent Needs you items; the night run calls it. A real push has not been seen on a phone.
 - **SC-94 check (12/28):** an independent check found a server-side request forgery in the push address check and several lost-alert bugs; fixed.
 - **SC-94 (12/28):** job alerts inside Scout by web push (`webpush.py`, `scheduler/web_alerts.py`, `dashboard/alerts.py`); email backup off until `ALERT_EMAILS=1`; testers leave ntfy with `scripts/switch_to_web_push.py`.
