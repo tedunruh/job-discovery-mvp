@@ -1978,3 +1978,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** Push addresses are checked strictly and redirects are never followed (a signed-in person could make the server connect elsewhere); a dead or refusing device falls back to email; a refused email keeps its roles; sign out turns alerts off on that device (everywhere: on all); Settings shows the iPhone steps and "Blocked" even when another device is on; `switch_to_web_push.py off` leaves testers without a device on ntfy.
 **Rework count:** 1 (the check ran after the merge).
 **Root cause:** merged before the independent check; an allow-list was checked with one URL parser while another made the connection; tests covered the happy path of each sender.
+
+### 2026-12-28 — Ashby hybrid jobs showed as Remote
+**What shipped.** The Ashby collector reads the company's stated work type first; `isRemote` decides only when none is stated. 529 open design roles were stored as remote though the company says hybrid. Stored rows correct themselves on each board's next read, with no alerts.
+**Rework count:** 0.
+**Root cause:** we took a field's name (`isRemote`) for its meaning and never compared it with `workplaceType` on a real board. When a source gives two fields for one fact, compare them on real data.
