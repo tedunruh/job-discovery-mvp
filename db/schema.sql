@@ -604,3 +604,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS ntfy_off BOOLEAN NOT NULL DEFAULT fal
 
 -- SC-106: NULL for the main collector run; the site names for a side job that reads only those.
 ALTER TABLE scheduler_runs ADD COLUMN IF NOT EXISTS only_sites TEXT;
+
+-- SC-94: roles waiting for a person's next alert email (at most one email every 3 hours).
+CREATE TABLE IF NOT EXISTS alert_email_queue (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    posting JSONB NOT NULL,
+    queued_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
