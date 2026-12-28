@@ -47,7 +47,7 @@ non-design roles are not stored at all, not even as titles.
 | Lever | **Yes** (`descriptionPlain`, `lists`, `additionalPlain`) | not needed | about 1.5k + 2.9k + 1.3k |
 | Greenhouse | Only with `content=true`: payload **11–25×** larger (e.g. 21 KB light vs 454 KB; 111 KB vs 1.6 MB) | `GET /v1/boards/{token}/jobs/{id}` works, 0.1–0.2 s | 4.2k–15.3k HTML, mean 9.8k (8 jobs) |
 | Workable | Only with `?details=true`: 0.6–1.8 MB per board (112–426 jobs) | `GET /api/v2/accounts/{account}/jobs/{shortcode}` works, 0.1–0.2 s, 2–8 KB | 0.4k–7.2k |
-| Rippling | No (list items carry id, name, url, locations, department, language) | `GET /api/v2/board/{slug}/jobs/{id}` works, 0.2–0.4 s, 16–22 KB | 8.7k–17.7k |
+| Rippling | No (list items carry id, name, url, locations, department, language) | `GET api.rippling.com/platform/api/ats/v1/board/{slug}/jobs/{id}` (since SC-99; the old v2 address now shows a browser check) works, 0.2–0.4 s, 16–22 KB | 8.7k–17.7k |
 | Workday | No | `GET .../wday/cxs/{tenant}/{site}{externalPath}` works, 0.2–0.5 s, 4–17 KB | 2.8k–15.0k |
 
 Take: Ashby and Lever cost nothing extra. Greenhouse, Workable, Rippling and Workday need one request

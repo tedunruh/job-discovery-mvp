@@ -228,19 +228,11 @@ def validate_one(ats, name):
             titles = [j.get("title") for j in data.get("jobs", [])]
             return _titles_result(ats, name, titles, len(r.content), data.get("name"))
         if ats == "rippling":
-            titles, nbytes, page, total, remote = [], 0, 0, None, 0
-            while page < 30:
-                status, r = http_get(f"https://ats.rippling.com/api/v2/board/{name}/jobs", {"page": page, "pageSize": 100})
-                if status == 404 or not r:
-                    return {"ats": ats, "token": name, "ok": False, "status": status} if page == 0 else _titles_result(ats, name, titles, nbytes)
-                d = r.json(); nbytes += len(r.content)
-                items = d.get("items", [])
-                titles += [i.get("name") for i in items]
-                total = d.get("totalItems", total)
-                page += 1
-                if page >= (d.get("totalPages") or 1) or not items:
-                    break
-            return _titles_result(ats, name, titles, nbytes)
+            status, r = http_get(f"https://api.rippling.com/platform/api/ats/v1/board/{name}/jobs")
+            if status == 404 or not r:
+                return {"ats": ats, "token": name, "ok": False, "status": status}
+            jobs = {j.get("uuid"): j.get("name") for j in r.json()}  # one row per job per location
+            return _titles_result(ats, name, list(jobs.values()), len(r.content))
         if ats == "workday":
             host, site = name.split("/", 1)
             tenant, instance = host.split(".", 1)

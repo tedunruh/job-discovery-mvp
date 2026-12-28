@@ -23,7 +23,7 @@ ATTEMPTS = 2  # fewer than the board scans: a description can wait for the next 
 
 GREENHOUSE_JOB = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{id}"
 WORKABLE_JOB = "https://apply.workable.com/api/v2/accounts/{account}/jobs/{shortcode}"
-RIPPLING_JOB = "https://ats.rippling.com/api/v2/board/{slug}/jobs/{id}"
+RIPPLING_JOB = "https://api.rippling.com/platform/api/ats/v1/board/{slug}/jobs/{id}"
 WORKDAY_JOB = "https://{tenant}.{instance}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{path}"
 
 PER_JOB_PLATFORMS = ("greenhouse", "workable", "rippling", "workday")
