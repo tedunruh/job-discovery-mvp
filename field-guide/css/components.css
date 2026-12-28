@@ -1859,3 +1859,69 @@ button.fg-link {
 .fg-panel-work .fg-skeleton:nth-child(2) { width: 75%; }
 .fg-panel-work .fg-skeleton:nth-child(3) { width: 82%; }
 .fg-panel-work .fg-skeleton:nth-child(4) { width: 60%; }
+
+/* ---------- Dialog (SC-91) ---------- */
+/* A dialog over the page, built on the native <dialog> and showModal(), so focus stays inside and Escape closes it. It
+   hugs its content; on a phone it is a sheet at the foot of the screen, only as tall as what it holds. The close button
+   sits in a form with method="dialog". `fg.dialog(id, title, close_label)`; field-guide/js/dialog.js opens it. */
+.fg-dialog {
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--fg-space-4));
+  max-width: 640px;
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--fg-color-text-primary);
+  background: var(--fg-color-surface-page);
+  border: 1px solid var(--fg-color-border-default);
+  border-radius: var(--fg-radius-xl);
+  box-shadow: var(--fg-shadow-dialog);
+  text-align: left;
+}
+.fg-dialog[open] { display: flex; }
+.fg-dialog::backdrop { background: var(--fg-color-surface-scrim); }
+.fg-page:has(.fg-dialog:modal) { overflow: hidden; }
+.fg-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fg-space-3);
+  padding: var(--fg-space-4) var(--fg-space-4) var(--fg-space-4) var(--fg-space-6);
+  border-bottom: 1px solid var(--fg-color-border-subtle);
+}
+.fg-dialog-head form { display: contents; }
+.fg-dialog-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fg-space-4);
+  padding: var(--fg-space-6);
+}
+.fg-dialog-body .fg-card > * { margin-block: 0; }
+.fg-dialog-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--fg-space-3) var(--fg-space-6);
+  margin: 0;
+  font-size: var(--fg-font-size-lg);
+}
+.fg-dialog-fields dt { color: var(--fg-color-text-secondary); }
+.fg-dialog-fields dd { margin: 0; font-weight: var(--fg-font-weight-demibold); overflow-wrap: anywhere; }
+.fg-dialog[data-fg-static] { position: static; margin: 0; width: 100%; box-shadow: none; }
+@media (max-width: 680px) {
+  .fg-dialog:not([data-fg-static]) {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100vh - 24px);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--fg-radius-xl) var(--fg-radius-xl) 0 0;
+    box-shadow: none;
+  }
+  .fg-dialog-head { padding-left: var(--fg-space-4); }
+  .fg-dialog-body { padding: var(--fg-space-4); }
+  .fg-dialog-fields { grid-template-columns: minmax(0, 1fr); gap: var(--fg-space-1); }
+}

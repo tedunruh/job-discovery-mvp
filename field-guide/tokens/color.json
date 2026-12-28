@@ -18,7 +18,8 @@
       "field": { "$value": "{color.palette.white}" },
       "raised": { "$value": "{color.palette.parchment}", "$description": "Menus and popovers. Lifted by shadow, not a new color." },
       "card":   { "$value": "{color.palette.parchment-light}", "$description": "Cards on settings-style pages: lighter fill and a hairline border, no shadow." },
-      "hover":  { "$value": "{color.palette.ink}", "$extensions": { "fieldguide.alpha": 0.1 }, "$description": "Row hover tint (Figma dashboard 117:2047)." }
+      "hover":  { "$value": "{color.palette.ink}", "$extensions": { "fieldguide.alpha": 0.1 }, "$description": "Row hover tint (Figma dashboard 117:2047)." },
+      "scrim":  { "$value": "{color.palette.ink}", "$extensions": { "fieldguide.alpha": 0.4 }, "$description": "The page behind a dialog (SC-91)." }
     },
     "text": {
       "$type": "color",

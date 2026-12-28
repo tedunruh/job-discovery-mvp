@@ -28,6 +28,8 @@ from db.db import (
     create_session,
     delete_session,
     get_conn,
+    get_user_email,
+    revoke_user_sessions,
     applied_tailorings,
     get_applications,
     get_applied_among,
@@ -336,6 +338,22 @@ def logout():
     return response
 
 
+@app.route("/logout/everywhere", methods=["POST"])
+@require_login
+def logout_everywhere():
+    """SC-91: end every session this person has, on every device. Takes nothing from the form: only their own."""
+    conn = get_conn()
+    try:
+        revoke_user_sessions(conn, g.user_id)
+        conn.commit()
+    finally:
+        conn.close()
+    session.clear()
+    response = redirect(url_for("login"))
+    response.delete_cookie(SESSION_COOKIE)
+    return response
+
+
 @app.route("/")
 @require_login
 def index():
@@ -402,6 +420,7 @@ def index():
         applications = get_applications(conn, user_id)
         saved_files = applied_tailorings(conn, user_id)   # SC-72: the tailored files that went with each application
         hidden = get_hidden(conn, user_id)  # SC-59: the jobs they hid (still open), newest first
+        email = get_user_email(conn, user_id)   # SC-91: shown in Settings
         owner = is_owner(conn, user_id)   # SC-87: the People link; last, since a missing column rolls the connection back
     finally:
         conn.close()
@@ -499,6 +518,7 @@ def index():
     return render_template(
         "index.html",
         owner=owner,
+        email=email,
         tab="applications" if request.args.get("tab") == "applications" else "open",
         postings=shown,
         applications=applications,

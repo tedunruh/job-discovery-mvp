@@ -213,6 +213,48 @@ def settle(page):
     page.evaluate("Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))")
 
 
+def check_settings_dialog(browser, base, token):
+    """SC-91: Settings opens a dialog that fits, takes focus, closes by Escape, the scrim and its button, and returns
+    focus; without scripts a plain Sign out button shows instead."""
+    for (w, h) in VIEWPORTS:
+        mobile = w < MOBILE_MAX_WIDTH
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
+        ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
+        page = ctx.new_page()
+        for path in ("/", "/profile"):
+            tag = f"{path} settings @{w}"
+            page.goto(base + path, wait_until="load")
+            opener = "[data-dialog-open='settings']"
+            if path == "/" and w <= 680:
+                page.click("#account-menu > summary")
+                opener = "#account-menu " + opener
+                came_from = "#account-menu > summary"
+            else:
+                opener = (".header-wide " if path == "/" else "") + opener
+                came_from = opener
+            page.click(opener)
+            box = page.evaluate("(() => { const d = document.getElementById('settings'); const r = d.getBoundingClientRect(); return {open: d.open, l: r.left, r: r.right, t: r.top, b: r.bottom, focus: document.activeElement.textContent.trim()}; })()")
+            check(box["open"] and box["focus"] == "Settings", f"Settings opens and focus goes to its heading  [{tag}]", str(box))
+            check(box["l"] >= 0 and box["r"] <= w and box["t"] >= 0 and box["b"] <= h + 1, f"the dialog fits the screen  [{tag}]", str(box))
+            if mobile:
+                check(abs(box["b"] - h) <= 1, f"on a phone it sits at the foot of the screen  [{tag}]", str(box))
+            page.keyboard.press("Escape")
+            check(not page.evaluate("document.getElementById('settings').open"), f"Escape closes it  [{tag}]")
+            check(page.evaluate("(s) => document.activeElement === document.querySelector(s)", came_from), f"...and focus returns  [{tag}]")
+            if came_from != opener:
+                page.click("#account-menu > summary")
+            page.click(opener)
+            page.mouse.click(5, 5)
+            check(not page.evaluate("document.getElementById('settings').open"), f"a click outside closes it  [{tag}]")
+        ctx.close()
+    ctx = browser.new_context(java_script_enabled=False)
+    ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
+    page = ctx.new_page()
+    page.goto(base + "/profile", wait_until="load")
+    check(page.locator("form[data-dialog-fallback] button").first.is_visible(), "without scripts, Sign out is on the page")
+    ctx.close()
+
+
 def check_page_basics(page, path, w):
     tag = f"{path} @{w}"
     has_meta = page.evaluate("!!document.querySelector('meta[name=viewport]')")
@@ -1353,7 +1395,7 @@ def check_phone(browser, base, token):
     first_text = page.evaluate("document.activeElement.textContent.trim()")
     check(first_text == "Role preferences", f"opening the account menu puts focus on its first row  [{tag}]", first_text)
     page.keyboard.press("ArrowDown")
-    check(page.evaluate("document.activeElement.textContent.trim()") == "Sign out", f"the arrow key moves to the next row  [{tag}]")
+    check(page.evaluate("document.activeElement.textContent.trim()") == "Settings", f"the arrow key moves to the next row  [{tag}]")
     page.keyboard.press("ArrowDown")
     check(page.evaluate("document.activeElement.textContent.trim()") == "Role preferences", f"...and wraps around  [{tag}]")
     box = page.evaluate("(() => { const m = document.querySelector('#account-menu .fg-menu').getBoundingClientRect(); const x = (m.left + m.right) / 2, y = m.top + 20; return { l: m.left, r: m.right, t: m.top, b: m.bottom, hit: !!document.elementFromPoint(x, y).closest('#account-menu .fg-menu') }; })()")
@@ -1980,6 +2022,7 @@ def main():
             check_pay(browser, base, token)
             check_alerts_switch_no_js(browser, base, token)
             check_admin(browser, base, token, user_id, setup_id)
+            check_settings_dialog(browser, base, token)
             header_infos = {}
             for (w, h) in VIEWPORTS:
                 mobile = w < MOBILE_MAX_WIDTH

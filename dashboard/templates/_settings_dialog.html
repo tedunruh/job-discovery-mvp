@@ -1,0 +1,18 @@
+{#- SC-91: Settings, in the payments-off state (SC-83 design). Nothing here can be bought. -#}
+{% import "_fg.html" as fg %}
+{% call fg.dialog("settings", "Settings", "Close settings") %}
+  <section class="fg-card" aria-labelledby="settings-account">
+    <h3 class="fg-card-title" id="settings-account">Account</h3>
+    <dl class="fg-dialog-fields"><dt>Email</dt><dd>{{ email }}</dd></dl>
+    <div class="fg-row">
+      <form method="post" action="/logout"><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form>
+      <form method="post" action="/logout/everywhere"><button class="fg-button fg-button--ghost" type="submit">Sign out everywhere</button></form>
+    </div>
+    <p class="fg-card-help">Sign out everywhere ends every session, on every device.</p>
+  </section>
+  <section class="fg-card" aria-labelledby="settings-plan">
+    <h3 class="fg-card-title" id="settings-plan">Plan</h3>
+    <p class="fg-voice">Free</p>
+    <p class="fg-card-help">There's nothing to pay. If that changes, you'll hear from me first, and nothing is charged until you choose a plan.</p>
+  </section>
+{% endcall %}

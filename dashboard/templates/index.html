@@ -24,6 +24,7 @@
   <title>Scout</title>
   {% include "_field_guide_head.html" %}
   <script src="/field-guide/js/filter.js" defer></script>
+  <script src="/field-guide/js/dialog.js" defer></script>
   <script src="/field-guide/js/toast.js" defer></script>
   <script src="/field-guide/js/job.js" defer></script>
   <script src="/field-guide/js/return.js" defer></script>
@@ -245,13 +246,15 @@
   <div class="band" aria-hidden="true">{% include "_topography.svg" %}</div>
   {% call fg.header(current=True) %}
     <span class="header-wide">{% if owner %}<a class="fg-button fg-button--ghost" href="/admin">People</a>{% endif %}<a class="fg-button fg-button--ghost" href="/profile">Role preferences</a>
-    <form method="post" action="/logout"><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form></span>
-    {%- call fg.account("account-menu", "Account: role preferences and sign out") %}
+    <button class="fg-button fg-button--secondary" type="button" data-dialog-open="settings" hidden>Settings</button>
+    <form method="post" action="/logout" data-dialog-fallback><button class="fg-button fg-button--secondary" type="submit">Sign out</button></form></span>
+    {%- call fg.account("account-menu", "Account: role preferences and settings") %}
       {%- if owner %}
       <a class="fg-menu-item" role="menuitem" href="/admin">People</a>
       {%- endif %}
       <a class="fg-menu-item" role="menuitem" href="/profile">Role preferences</a>
-      <form role="none" method="post" action="/logout"><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>
+      <button class="fg-menu-item" role="menuitem" type="button" data-dialog-open="settings" hidden>Settings</button>
+      <form role="none" method="post" action="/logout" data-dialog-fallback><button class="fg-menu-item" role="menuitem" type="submit">Sign out</button></form>
     {%- endcall %}
   {% endcall %}
   <h1 class="fg-visually-hidden">Your jobs</h1>
@@ -417,5 +420,6 @@
   {%- endif %}
   </div>
   <div class="fg-toast-region" role="status" aria-live="polite" id="toast-region"></div>
+  {% include "_settings_dialog.html" %}
 </body>
 </html>
