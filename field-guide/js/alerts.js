@@ -6,7 +6,15 @@
   var box = document.querySelector("[data-alerts]");
   if (!box) return;
 
-  var key = "", devices = [], mine = null, busy = false;
+  var key = "", devices = [], mine = null, busy = false, emails = false;
+  // What to say about email, only once the server says the email backup is on.
+  var EMAIL_LINES = {
+    off: "Until then, I email you once after each search with anything new.",
+    safari: "Until then, I email you once after each search with anything new.",
+    on: "Email alerts are paused while a device has alerts on.",
+    blocked: "I'll keep emailing you once after each search in the meantime.",
+    unsupported: "I'll keep emailing you once after each search."
+  };
   var ua = navigator.userAgent;
   var iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var installed = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
@@ -55,7 +63,10 @@
     Array.prototype.forEach.call(box.querySelectorAll("[data-view]"), function (part) {
       part.hidden = part.getAttribute("data-view") !== name;
     });
-    $("[data-alerts-word]").textContent = { on: "On", asking: "Waiting", blocked: "Blocked here" }[name] || "Off";
+    $("[data-alerts-word]").textContent = { on: "On", asking: "Waiting", blocked: "Blocked here" }[name] || (emails ? "Off · by email" : "Off");
+    var line = $("[data-alerts-email]");
+    line.textContent = emails ? EMAIL_LINES[name] || "" : "";
+    line.hidden = !line.textContent;
     $("[data-alerts-status]").classList.toggle("fg-status--paused", name !== "on");
   }
 
@@ -127,6 +138,7 @@
         return ask("/alerts/on", { endpoint: data.endpoint, keys: data.keys, device: deviceName() });
       }).then(function (result) {
         devices = result.devices;
+        $("[data-alerts-just-on]").textContent = "Alerts are on for this device." + (emails ? " I'll stop emailing you while a device has them on." : "");
         $("[data-alerts-just-on]").hidden = false;
       });
     }).catch(function () {
@@ -172,6 +184,7 @@
 
   Promise.all([ask("/alerts/state"), supported ? subscription() : null]).then(function (got) {
     key = got[0].key;
+    emails = got[0].emails === true;
     devices = got[0].devices;
     mine = got[1];
     show();

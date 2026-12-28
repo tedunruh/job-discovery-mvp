@@ -10,9 +10,10 @@ from checkins import PUSH_FROM_HOUR, push_level
 from db.db import ensure_alert_token, get_checkin_candidates, mark_checkins_pushed
 from role_categories import alerts_active
 from scheduler.notify import LOCAL_TZ, checkin_link, notify_checkins, tracking_allowed
+from scheduler.web_alerts import checkin_message
 
 
-def plan(candidates, profiles, now):
+def plan(candidates, profiles, now, with_devices=()):
     """{user_id: {"topic", "items": [...], "levels": {posting_id: level}}} for the pushes to send at `now`, and the Central
     date they are for. Nothing is planned before PUSH_FROM_HOUR. `profiles` is {user_id: profile} (alerts_active)."""
     local = now.astimezone(LOCAL_TZ)
@@ -21,7 +22,7 @@ def plan(candidates, profiles, now):
     out = {}
     for c in candidates:
         uid = c["user_id"]
-        if c.get("checkin_pushed_on") == local.date() or not c.get("ntfy_topic"):
+        if c.get("checkin_pushed_on") == local.date() or not (c.get("ntfy_topic") or uid in with_devices):
             continue
         profile = profiles.get(uid)
         if profile is not None and not alerts_active(profile):
@@ -29,23 +30,33 @@ def plan(candidates, profiles, now):
         level = push_level(c, now)
         if not level:
             continue
-        entry = out.setdefault(uid, {"topic": c["ntfy_topic"], "items": [], "levels": {}})
+        entry = out.setdefault(uid, {"topic": c.get("ntfy_topic"), "items": [], "levels": {}})
         entry["items"].append({"posting_id": c["posting_id"], "company": c["company_name"], "title": c["title"],
                                "level": level, "days": (now - c["applied_at"]).days})
         entry["levels"][c["posting_id"]] = level
     return out, local.date()
 
 
-def send(conn, profiles, health_alerts, now=None):
+def send(conn, profiles, health_alerts, now=None, web=None):
     """Send today's check-in pushes. Never raises: a failure is reported in health_alerts and the run carries on."""
     now = now or datetime.now(timezone.utc)
     try:
-        pushes, today = plan(get_checkin_candidates(conn), profiles, now)
+        devices = web.devices if web is not None else {}
+        pushes, today = plan(get_checkin_candidates(conn), profiles, now, devices)
         failures = 0
         for uid, entry in pushes.items():
-            token = ensure_alert_token(conn, uid, entry["items"][0]["posting_id"]) if tracking_allowed(now) else None
-            click = checkin_link(token, grouped=len(entry["items"]) > 1)
-            if notify_checkins(entry["items"], entry["topic"], click):
+            awake = tracking_allowed(now)
+            token = (ensure_alert_token(conn, uid, entry["items"][0]["posting_id"])
+                     if awake or uid in devices else None)
+            grouped = len(entry["items"]) > 1
+            delivered = False
+            if uid in devices:  # SC-94
+                path = (f"/a/{token}/checkin" + ("?all=1" if grouped else "")) if token else "/?tab=applications"
+                delivered = web.push(uid, *checkin_message(entry["items"]), path)
+            if entry["topic"]:
+                click = checkin_link(token if awake else None, grouped=grouped)
+                delivered = notify_checkins(entry["items"], entry["topic"], click) or delivered
+            if delivered:
                 mark_checkins_pushed(conn, uid, entry["levels"], today)
             else:
                 failures += 1

@@ -561,7 +561,7 @@
     </div>
     <div class="states">
       {% from "_alerts.html" import job_alerts %}
-      <div class="state state--wide"><span class="state-label">Off</span><div class="fg-card">{{ job_alerts("g-alerts-off", show="off", word="Off", paused=True) }}</div></div>
+      <div class="state state--wide"><span class="state-label">Off</span><div class="fg-card">{{ job_alerts("g-alerts-off", show="off", word="Off · by email", paused=True, email="Until then, I email you once after each search with anything new.") }}</div></div>
       <div class="state state--wide"><span class="state-label">iPhone in Safari</span><div class="fg-card">{{ job_alerts("g-alerts-safari", show="safari", word="Off", paused=True) }}</div></div>
       <div class="state state--wide"><span class="state-label">Asking</span><div class="fg-card">{{ job_alerts("g-alerts-asking", show="asking", word="Waiting", paused=True) }}</div></div>
       <div class="state state--wide"><span class="state-label">On</span><div class="fg-card">{{ job_alerts("g-alerts-on", show="on", word="On", paused=False, devices=[{"name": "This iPhone", "since": "Dec 28"}, {"name": "Chrome on a Mac", "since": "Dec 20"}]) }}</div></div>

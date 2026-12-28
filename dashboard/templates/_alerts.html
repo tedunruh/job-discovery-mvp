@@ -1,6 +1,6 @@
 {#- SC-94: job alerts inside Account (design SC-95). alerts.js shows one [data-view]; `show` draws one for the gallery. -#}
 {% import "_fg.html" as fg %}
-{% macro job_alerts(uid, show=None, word="", paused=True, devices=()) -%}
+{% macro job_alerts(uid, show=None, word="", paused=True, devices=(), email="") -%}
 {%- set status -%}
 <span class="fg-status fg-status--compact{% if paused %} fg-status--paused{% endif %}" data-alerts-status><span class="fg-status-text"><span class="fg-status-dot" aria-hidden="true"></span><span class="fg-status-detail" data-alerts-word>{{ word }}</span></span></span>
 {%- endset -%}
@@ -42,6 +42,7 @@
   <div data-view="unsupported"{% if show != "unsupported" %} hidden{% endif %}>
     <p>This browser can't show alerts from Scout. To get them on your phone, sign in to scoutmypath.com there.</p>
   </div>
+  <p class="fg-card-help" data-alerts-email{% if not email %} hidden{% endif %}>{{ email }}</p>
   <p class="fg-message fg-message--attention" role="alert" data-alerts-error hidden></p>
 {%- endcall %}
 {%- endmacro %}

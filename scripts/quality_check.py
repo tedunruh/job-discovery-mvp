@@ -435,6 +435,10 @@ def check_gallery_complete(page):
     classes = sorted(set(re.findall(r"\.(fg-[a-z0-9-]+)", css)))
     missing = page.evaluate("(cls) => cls.filter(c => !document.querySelector('.' + c))", classes)
     check(not missing, "gallery shows every Field Guide class", "missing: " + ", ".join(missing))
+    # SC-94: a new component reused the name .fg-steps and both rules applied to both. Two old pairs are deliberate.
+    bases = re.findall(r"^\.(fg-[a-z0-9_-]+) \{", css, flags=re.M)
+    twice = sorted({c for c in bases if bases.count(c) > 1} - {"fg-compare-after", "fg-toast"})
+    check(not twice, "no Field Guide class is defined twice", "twice: " + ", ".join(twice))
 
 
 def check_leave_warning(ctx, base):

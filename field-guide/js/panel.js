@@ -451,4 +451,13 @@
   }
 
   window.fgPanel = { rowLeft: rowLeft };
+
+  /* SC-94: a tap on an alert lands here as ?job=<id>: open that job's panel, or the posting if its row isn't listed. */
+  var wanted = /[?&]job=(\d+)(&|$)/.exec(location.search);
+  if (wanted) {
+    history.replaceState(null, "", location.pathname);
+    var link = titleLink(rowFor(wanted[1]));
+    if (link) link.click();
+    else if (panelUrl === "/prep/") location.assign("/open/" + wanted[1]);
+  }
 })();

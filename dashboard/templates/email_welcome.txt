@@ -7,7 +7,7 @@ Thank you for waiting. This link signs you in:
 The link works once and expires in {{ hours }} hours. If it has expired, go to scoutmypath.com and enter this email. I'll send a fresh one.
 
 What happens next
-Upload your resume and I'll set up a search around your experience. Then I watch the job boards and tell you when something fits.
+Upload your resume and I'll set up a search around your experience. Then I watch the job boards and tell you when something fits.{% if push_ready is defined and push_ready() %} To hear from me on your phone, turn on alerts in Settings.{% endif %}
 
 Scout
 

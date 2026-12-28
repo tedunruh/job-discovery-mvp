@@ -1,5 +1,6 @@
 """Job alerts on the person's own devices (SC-94, design SC-95): the installable app's files, and turning a device on,
 off and testing it. The state the Settings dialog shows is read by field-guide/js/alerts.js."""
+import os
 from zoneinfo import ZoneInfo
 
 from flask import g, jsonify, request, send_from_directory
@@ -59,7 +60,7 @@ def register_alerts(app, require_login):
     @app.route("/alerts/state")
     @require_login
     def alerts_state():
-        return jsonify(key=webpush.public_key(), devices=_devices(g.user_id))
+        return jsonify(key=webpush.public_key(), devices=_devices(g.user_id), emails=os.environ.get("ALERT_EMAILS") == "1")
 
     @app.route("/alerts/on", methods=["POST"])
     @require_login

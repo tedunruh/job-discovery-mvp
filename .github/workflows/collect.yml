@@ -45,6 +45,11 @@ jobs:
           # Anyone holding a channel name can read its alerts or send fake ones, and this repo's logs are public:
           # store it as a secret. A plain variable still works as a fallback (it shows in the logs).
           NTFY_HEALTH_TOPIC: ${{ secrets.NTFY_HEALTH_TOPIC || vars.NTFY_HEALTH_TOPIC }}
+          # SC-94: web push needs the key; the email backup sends nothing unless ALERT_EMAILS is 1.
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          ALERT_EMAILS: ${{ vars.ALERT_EMAILS }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
           # The ping URL is a capability (anyone holding it can mark the job healthy), and this repo
           # is public: store it as a secret. A plain variable still works as a fallback.
           HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL || vars.HEALTHCHECK_URL }}

@@ -593,3 +593,11 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+-- One row per alert email sent, for the daily limit.
+CREATE TABLE IF NOT EXISTS alert_emails (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Set for a tester once their ntfy channel is switched off (after the side-by-side week).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ntfy_off BOOLEAN NOT NULL DEFAULT false;

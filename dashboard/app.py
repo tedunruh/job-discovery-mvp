@@ -749,8 +749,17 @@ def open_from_alert(token):
             user_id, posting_id, _ = target
             log_event(conn, user_id, "opened_alert", posting_id)
             conn.commit()
+        # SC-94: a tap on a web push or an alert email opens the job inside Scout, for its own signed-in person.
+        inside = False
+        session_token = request.cookies.get(SESSION_COOKIE)
+        if target and request.args.get("open") and session_token:
+            signed_in, _ = get_session_user(conn, session_token)
+            conn.commit()
+            inside = signed_in == target[0]
     finally:
         conn.close()
+    if inside:
+        return redirect(url_for("index", job=target[1]))
     return redirect(target[2]) if target and target[2] else redirect(url_for("index"))
 
 
