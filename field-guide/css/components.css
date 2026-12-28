@@ -1926,3 +1926,35 @@ button.fg-link {
   .fg-dialog-body { padding: var(--fg-space-4); }
   .fg-dialog-fields { grid-template-columns: minmax(0, 1fr); gap: var(--fg-space-1); }
 }
+
+/* Subsection: a titled part inside a card, set off by a rule (job alerts inside Account). */
+.fg-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fg-space-3);
+  padding-top: var(--fg-space-4);
+  border-top: 1px solid var(--fg-color-border-subtle);
+}
+.fg-subsection > * { margin: 0; }
+.fg-subsection > [data-view] { display: flex; flex-direction: column; gap: var(--fg-space-3); }
+.fg-subsection [data-view] > * { margin: 0; }
+.fg-subsection-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fg-space-2);
+}
+.fg-subsection-head > * { margin: 0; }
+.fg-subsection .fg-list-row { align-items: center; }
+.fg-subsection .fg-list-row p { margin: 0; }
+/* Numbered steps, with an icon allowed inside a line. */
+.fg-howto {
+  margin: 0;
+  padding-left: var(--fg-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fg-space-2);
+}
+.fg-howto svg { vertical-align: -3px; color: var(--fg-color-action-primary); }
+.fg-subsection + .fg-row { padding-top: var(--fg-space-4); border-top: 1px solid var(--fg-color-border-subtle); }

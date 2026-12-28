@@ -61,6 +61,7 @@ from dashboard.requirements import queue as queue_reads
 from dashboard.return_ask import choose_asks
 from dashboard.skill_filter import apply_skill_cutoff
 from checkins import question as checkin_question
+from dashboard.alerts import register_alerts
 from dashboard.admin import is_admin_path, register as register_admin
 from dashboard.applications import register as register_applications
 from dashboard.prep import register as register_prep
@@ -192,6 +193,7 @@ register_resume(app, require_login)
 register_waitlist(app)
 register_prep(app, require_login)
 register_applications(app, require_login)
+register_alerts(app, require_login)
 register_admin(app, SESSION_COOKIE, lambda token: sign_in_link(token), IS_PROD)   # sign_in_link is defined below
 
 

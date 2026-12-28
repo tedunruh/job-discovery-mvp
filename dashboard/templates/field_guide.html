@@ -553,6 +553,23 @@
     </div>
   </section>
 
+  <section class="spec" data-component="subsection">
+    <div class="spec-head">
+      <h3>Subsection</h3>
+      <p class="spec-use">A titled part inside a card, set off by a rule, with an optional status on the right. Used for job alerts in Settings; steps inside it are a numbered list.</p>
+      <code class="spec-code">{% raw %}{% call fg.subsection(id, title, status) %}{% endraw %}…{% raw %}{% endcall %}{% endraw %} · .fg-subsection · .fg-howto · /field-guide/js/alerts.js</code>
+    </div>
+    <div class="states">
+      {% from "_alerts.html" import job_alerts %}
+      <div class="state state--wide"><span class="state-label">Off</span><div class="fg-card">{{ job_alerts("g-alerts-off", show="off", word="Off", paused=True) }}</div></div>
+      <div class="state state--wide"><span class="state-label">iPhone in Safari</span><div class="fg-card">{{ job_alerts("g-alerts-safari", show="safari", word="Off", paused=True) }}</div></div>
+      <div class="state state--wide"><span class="state-label">Asking</span><div class="fg-card">{{ job_alerts("g-alerts-asking", show="asking", word="Waiting", paused=True) }}</div></div>
+      <div class="state state--wide"><span class="state-label">On</span><div class="fg-card">{{ job_alerts("g-alerts-on", show="on", word="On", paused=False, devices=[{"name": "This iPhone", "since": "Dec 28"}, {"name": "Chrome on a Mac", "since": "Dec 20"}]) }}</div></div>
+      <div class="state state--wide"><span class="state-label">Blocked</span><div class="fg-card">{{ job_alerts("g-alerts-blocked", show="blocked", word="Blocked here", paused=True) }}</div></div>
+      <div class="state state--wide"><span class="state-label">Not supported</span><div class="fg-card">{{ job_alerts("g-alerts-unsupported", show="unsupported", word="Off", paused=True) }}</div></div>
+    </div>
+  </section>
+
   <section class="spec" data-component="dialog">
     <div>
       <h3>Dialog</h3>

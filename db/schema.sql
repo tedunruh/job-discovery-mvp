@@ -578,3 +578,18 @@ CREATE TABLE IF NOT EXISTS ats_run_requests (
     boards_skipped INTEGER NOT NULL DEFAULT 0, -- left unasked because the site refused too often partway through
     PRIMARY KEY (run_id, ats)
 );
+
+-- ---------------------------------------------------------------------------
+-- SC-94: the devices a person turned job alerts on for (web push). One row per browser subscription. Rows go when the
+-- person turns the device off, when the browser's push service says it is gone, or with the account.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    device TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);

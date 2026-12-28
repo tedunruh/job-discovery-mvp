@@ -1431,6 +1431,45 @@ def get_requests_by_site(conn, hours):
     return runs, without, rows
 
 
+# --- web push (SC-94) ---------------------------------------------------------
+PUSH_DEVICES_PER_PERSON = 10
+
+
+def save_push_subscription(conn, user_id, endpoint, p256dh, auth, device):
+    """Turn alerts on for one browser. The same browser signed in as someone else moves to them. A person keeps their
+    newest PUSH_DEVICES_PER_PERSON devices. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("""INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, device) VALUES (%s, %s, %s, %s, %s)
+                       ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
+                           device = EXCLUDED.device, user_id = EXCLUDED.user_id,
+                           created_at = CASE WHEN push_subscriptions.user_id = EXCLUDED.user_id
+                                             THEN push_subscriptions.created_at ELSE now() END""",
+                    (user_id, endpoint, p256dh, auth, device))
+        cur.execute("""DELETE FROM push_subscriptions WHERE user_id = %s AND id NOT IN (
+                           SELECT id FROM push_subscriptions WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT %s)""",
+                    (user_id, user_id, PUSH_DEVICES_PER_PERSON))
+
+
+def get_push_subscriptions(conn, user_id):
+    with conn.cursor() as cur:
+        cur.execute("""SELECT id, endpoint, p256dh, auth, device, created_at FROM push_subscriptions
+                       WHERE user_id = %s ORDER BY created_at DESC, id DESC""", (user_id,))
+        names = ("id", "endpoint", "p256dh", "auth", "device", "created_at")
+        return [dict(zip(names, row)) for row in cur.fetchall()]
+
+
+def delete_push_subscription(conn, user_id, subscription_id):
+    """Turn one of this person's own devices off. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM push_subscriptions WHERE id = %s AND user_id = %s", (subscription_id, user_id))
+
+
+def delete_push_endpoint(conn, endpoint):
+    """The push service says this subscription no longer exists. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM push_subscriptions WHERE endpoint = %s", (endpoint,))
+
+
 # --- company directory (SC-45b) ---------------------------------------------------
 
 def add_company_if_absent(conn, name, ats_type, ats_identifier):
