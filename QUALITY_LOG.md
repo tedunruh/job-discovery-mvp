@@ -1967,3 +1967,9 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rework count:** 1 (the first live run was refused 29 of 39 and paused).
 **Root cause:** the go/no-go test sent 10 requests; the real run sends hundreds, and Workday's refusals only show at volume. Test a rate limit at the volume the job will use.
 **Verification:** unit tests; two 30-request probes from Render (19/30 answered at one per 4s; 8 of 16 refusals answered 20s later).
+
+### 2026-12-28 — SC-106: Workday every 2 hours, daytime only
+**What shipped.** Ted's schedule: each Workday board every 2 hours from 8 AM Eastern to 8 PM Pacific (accounts hold no time zone), longest unchecked first, at most 40 a run.
+**Rework count:** 2 (pacing, then schedule).
+**Root cause:** the collector's cadence was designed around what we wanted to read, not what Workday will answer.
+**Verification:** unit tests, including a simulated day. **Not verified:** that Workday answers at this rate.
