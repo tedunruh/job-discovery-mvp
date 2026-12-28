@@ -1,5 +1,6 @@
 """Offline tests for discovered-board scheduling and work-type matching (no network/DB)."""
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from role_categories import matches_work_type
 from scheduler import run_collectors as rc
@@ -11,7 +12,9 @@ def board(i, tier):
 
 class SelectTail(unittest.TestCase):
     def setUp(self):
-        self.companies = [board(i, "hot") for i in range(1, 51)] + [board(i, "cold") for i in range(1000, 1500)]
+        # the clock rotation: every site but Greenhouse, which is picked by time since last check (GreenhousePacing)
+        self.companies = [dict(c, ats_type="ashby") for c in
+                          [board(i, "hot") for i in range(1, 51)] + [board(i, "cold") for i in range(1000, 1500)]]
 
     def test_hot_boards_scanned_every_run(self):
         for slot in range(rc.COLD_SLICES):
@@ -45,6 +48,49 @@ class SelectTail(unittest.TestCase):
         c = rc.select_tail(self.companies, now=rc.RUN_INTERVAL_SECONDS)       # next window
         self.assertEqual([x["id"] for x in a], [x["id"] for x in b])
         self.assertNotEqual([x["id"] for x in a], [x["id"] for x in c])
+
+
+NOW = datetime(2026, 12, 27, 12, tzinfo=timezone.utc)
+
+
+def gh(i, tier, hours_ago=None):
+    last = None if hours_ago is None else NOW - timedelta(hours=hours_ago)
+    return dict(board(i, tier), ats_type="greenhouse", last_checked_at=last)
+
+
+class GreenhousePacing(unittest.TestCase):
+    def picked(self, boards):
+        return [c["id"] for c in rc.select_tail(boards, now=NOW.timestamp())]
+
+    def test_hot_is_due_after_two_hours_and_cold_after_four(self):
+        boards = [gh(1, "hot", 1.9), gh(2, "hot", 2), gh(3, "cold", 3.9), gh(4, "cold", 4)]
+        self.assertEqual(sorted(self.picked(boards)), [2, 4])
+
+    def test_never_checked_leads_then_the_longest_overdue(self):
+        boards = [gh(1, "hot", 3), gh(2, "cold", 30), gh(3, "hot", 9), gh(4, "cold")]
+        self.assertEqual(self.picked(boards), [4, 2, 3, 1])
+
+    def test_never_more_than_the_cap_and_core_and_off_stay_out(self):
+        boards = [gh(i, "hot", 5) for i in range(1000)] + [gh(5000, "core", 50), gh(5001, "off", 50)]
+        ids = self.picked(boards)
+        self.assertEqual(len(ids), rc.GREENHOUSE_TAIL_CAP)
+        self.assertLess(max(ids), 5000)
+
+    def test_twelve_hours_of_late_and_missed_runs(self):
+        boards = [gh(i, "hot", 2) for i in range(1500)] + [gh(i, "cold", 4) for i in range(1500, 3000)]
+        by_id = {c["id"]: c for c in boards}
+        now, worst = NOW, {"hot": 0.0, "cold": 0.0}
+        gaps = [15, 18, 36, 13, 15, 9]  # minutes between runs, as GitHub's timer really behaves
+        for n in range(48):
+            now += timedelta(minutes=gaps[n % len(gaps)])
+            for c in rc.select_tail(boards, now=now.timestamp()):
+                board_ = by_id[c["id"]]
+                if n > 16:  # after the start, when everything was due at once
+                    wait = (now - board_["last_checked_at"]).total_seconds() / 3600
+                    worst[board_["tier"]] = max(worst[board_["tier"]], wait)
+                board_["last_checked_at"] = now
+        self.assertLess(worst["hot"], 3)
+        self.assertLess(worst["cold"], 5)
 
 
 class WorkdayCadence(unittest.TestCase):

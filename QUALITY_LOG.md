@@ -1885,3 +1885,31 @@ while routing, before the owner check. Also, a database error in the owner check
 **Not verified:** the full `quality_check.py`: two attempts, no total (counted as not run). **The real cause, and a correction to the 12/23 entry:** the Mac was asleep, not the database hanging. The power log shows
 it sleeping 11 times between 10:00 and 10:50 PM with the lid closed on battery, and in one test two separate connections froze for the same 157.6 seconds at the same moment. It also slept during the 12/23 run. A connection time limit would
 not fix that. **Rule:** before blaming the network for a stalled night check, read `pmset -g log`. Also not verified: the deployed site.
+
+### 2026-12-25 — SC-103: benchmark check (overnight agent)
+**What shipped.** `scripts/benchmark_check.py`: for each of the ten benchmark roles, whether the company's board is listed, whether the role was collected and how long after posting, and which filter hides it.
+It uses the dashboard's own matching functions, with the default design titles and remote in the US, or one saved person's (`--user <id>`). Read-only (the database session refuses writes); it asks no job site anything.
+**Rework count:** 3. The independent check found that a board's first scan copies the posting time, so the script would have called those roles "within 4 hours"; it now says unknown (Workday's day-only dates too), names older open roles with the same title, and says when a shown role is past the default Posted week. Before the commit: "Never stored" claimed more than the script looks at (roles since 12/1); and the script loaded `.env.local` on import, so its tests would have put production settings in the test process.
+**Rule:** a script that tests import loads its settings inside `main()`, not at the top.
+**Verification:** 874 unit tests (12 new), and the same suite passes with every outgoing connection refused, with none attempted. Run against production both ways; the times match the ones measured by hand on SC-97.
+**Not verified:** `quality_check.py` not run: no screen or deployed code changed. Whether the "Opal" board is the right company for the Opal Security role (taken from SC-97).
+
+### 2026-12-27 — SC-93 step 4: the health channel name comes from a secret (pull request)
+**What shipped (to a PR).** `collect.yml` reads `NTFY_HEALTH_TOPIC` from a secret in both places and falls back to the variable, so merging before the secret exists cannot silence health alerts. The unused `NTFY_TOPIC` line is gone (no code reads it, and it printed a job-alert channel name in public logs).
+**Rework count:** 0.
+**Root cause of the exposure:** channel names were plain Actions variables, which a public repo prints in its run logs. **Rule:** anything that works as a password, a channel name included, is a secret.
+**Verification:** unit tests. `quality_check.py` not run: no screen changed, and it creates a test account in the database it is pointed at.
+
+### 2026-12-27 — SC-99 part 1: Rippling is read from its job-board address
+**What shipped.** The address Scout read began answering with a browser check on 12/17, so no Rippling board was read for 10 days. Scout now reads `api.rippling.com`'s board list and job pages. A job listed once per location becomes one posting; a stored remote or hybrid label is kept when the new list is silent; a bare state ("FL") gets "United States".
+**Rework count:** 1. The first version saved the first location row in the posting, so the same job in another row order would have been rewritten every run; a test caught it.
+**Rule:** when rows are merged, nothing that depends on their order goes into what is stored.
+**Verification:** 877 unit tests (4 skipped). On a Neon branch, six boards saved twice: no stored label lost, nothing new on the second write. Read-only against production: 121 of 132 stored open roles on the 25 busiest boards came back under the same id.
+**Not verified:** whether the new address answers GitHub's servers (the first run after the merge shows it). New remote roles whose location text does not say so will look on-site (accepted by Ted on the card). `quality_check.py` not run: no screen changed.
+
+### 2026-12-27 — SC-99 part 2: Greenhouse is asked for fewer boards
+**What shipped.** Greenhouse boards are picked by how long since each was checked (hot after 2 h, cold after 4 h, longest overdue first, at most 422 a run plus the core ones), 4 at a time instead of 8. A refusal now prints its status and Retry-After. Other sites pick exactly as before.
+**Rework count:** 1. The cloud night run wrote this as a patch that only exists in a claude.ai project, so it was written again from the card.
+**Rule:** a night run that cannot push leaves its change somewhere the next run can read, such as the card itself.
+**Verification:** 881 unit tests (4 skipped), including a simulated 12 hours of late runs (hot under 3 h, cold under 5 h). Production counts: 1,471 hot and 3,813 cold boards, which needs exactly 422 a run if every run is on time, so late runs stretch the waits a little.
+**Not verified:** whether about 503 requests a run stays under Greenhouse's limit (the next 20 runs show it). `quality_check.py` not run: no screen changed.

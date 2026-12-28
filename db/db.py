@@ -105,6 +105,9 @@ def upsert_postings(conn, company_id, postings, backfill=False):
             *_pay_columns(p.get("pay")),
         ))
     new_ids = {}
+    # A board that cannot always tell the work type (Rippling) keeps the stored one when it gives none.
+    remote_type = ("COALESCE(EXCLUDED.remote_type, postings.remote_type)"
+                   if any(p.get("keep_remote_type") for p in by_id.values()) else "EXCLUDED.remote_type")
     with conn.cursor() as cur:
         returned = psycopg2.extras.execute_values(
             cur,
@@ -118,7 +121,7 @@ def upsert_postings(conn, company_id, postings, backfill=False):
             ON CONFLICT (company_id, ats_posting_id) DO UPDATE SET
                 title = EXCLUDED.title,
                 location = EXCLUDED.location,
-                remote_type = EXCLUDED.remote_type,
+                remote_type = """ + remote_type + """,
                 url = EXCLUDED.url,
                 ats_posted_at = EXCLUDED.ats_posted_at,
                 raw_json = EXCLUDED.raw_json,

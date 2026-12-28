@@ -158,6 +158,9 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-87 follow-up (overnight 12/23 and 12/24, PR #61 open, Ted merges):** `/admin` answers every method and doubled slashes like a made-up address for anyone but the owner. PR #58 is live, but the `is_owner` column is
   still not on Neon, so nobody can open the page yet.
 - **SC-102, code half (overnight 12/22):** board discovery keeps names with spaces. Still to do: add `zerohomes` and `reejig` to the company list (a production write).
+- **SC-103 (overnight 12/25):** `python scripts/benchmark_check.py` says, for each of the ten benchmark roles, whether the board is listed, the role was collected, and which filter hides it. Read-only.
+
+- **SC-99, Rippling (12/27):** read from `api.rippling.com` since the old address started showing a browser check on 12/17.
 
 ## Open items for the next sprint
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
