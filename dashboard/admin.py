@@ -1,9 +1,12 @@
 """The owner's page (SC-87a): who has an account, when they last signed in, and Remove access / Restore.
 
 Only the owner can open it: an account with users.is_owner set whose access has not been removed. Everyone else,
-signed in or not, gets the same "not found" as an address that does not exist, so the page does not reveal itself.
+signed in or not, gets the same "not found" as an address that does not exist, so the page does not reveal itself:
+that includes OPTIONS, any wrong method and an address with doubled slashes, which Flask would otherwise answer in a
+way that shows the page is there.
 Every POST must also come from Scout's own address (the Origin header), a second guard on top of the cookie's
 SameSite=Lax. Remove and restore call the same functions as scripts/invite.py (SC-84). The Requests tab is SC-87b."""
+import re
 from functools import wraps
 from urllib.parse import urlsplit
 
@@ -19,6 +22,8 @@ from db.db import (
     remove_user,
     restore_user,
 )
+
+PREFIX = "/admin"
 
 # What the page says after an action, by ?done=.
 DONE_MESSAGES = {
@@ -37,6 +42,13 @@ def describe(row):
     meta = f"Added {_date(row['created_at'])} · " + (f"Last sign-in {signed_in}" if signed_in else "Never signed in")
     detail = f"Removed {_date(row['revoked_at'])}" if row["revoked_at"] else "Has access"
     return meta, detail
+
+
+def is_admin_path(path):
+    """Whether this address belongs to the owner's page, however its slashes are doubled (used by the app's
+    wrong-method answer)."""
+    path = re.sub("/+", "/", path)
+    return path == PREFIX or path.startswith(PREFIX + "/")
 
 
 def same_origin():
@@ -58,9 +70,13 @@ def owner_required(session_cookie):
                 abort(404)
             conn = get_conn()
             try:
-                user_id, g.renewed_session = get_session_user(conn, token)
-                conn.commit()
+                user_id, renewed = get_session_user(conn, token)
                 allowed = bool(user_id) and is_owner(conn, user_id)
+                if allowed:
+                    conn.commit()
+                    g.renewed_session = renewed
+                else:
+                    conn.rollback()   # no renewed cookie on the "not found": a made-up address never sends one
             finally:
                 conn.close()
             if not allowed:
@@ -79,7 +95,7 @@ def owner_required(session_cookie):
 def register(app, session_cookie):
     owner_only = owner_required(session_cookie)
 
-    @app.route("/admin")
+    @app.route(PREFIX, provide_automatic_options=False, merge_slashes=False)
     @owner_only
     def admin():
         conn = get_conn()
@@ -98,7 +114,7 @@ def register(app, session_cookie):
         message = DONE_MESSAGES[done].format(email=email) if done in DONE_MESSAGES and email else None
         return render_template("admin.html", people=people, confirm=confirm, message=message)
 
-    @app.route("/admin/people/<int:user_id>/remove", methods=["POST"])
+    @app.route("/admin/people/<int:user_id>/remove", methods=["POST"], provide_automatic_options=False, merge_slashes=False)
     @owner_only
     def admin_remove(user_id):
         if user_id == g.user_id:
@@ -108,13 +124,14 @@ def register(app, session_cookie):
             email = get_user_email(conn, user_id)   # the server re-reads the address; the form only names the row
             if email is None:
                 abort(404)
-            remove_user(conn, email)
+            if remove_user(conn, email) is None:
+                abort(404)   # nothing matched, so never say it worked
             conn.commit()
         finally:
             conn.close()
         return redirect(url_for("admin", done="removed", id=user_id))
 
-    @app.route("/admin/people/<int:user_id>/restore", methods=["POST"])
+    @app.route("/admin/people/<int:user_id>/restore", methods=["POST"], provide_automatic_options=False, merge_slashes=False)
     @owner_only
     def admin_restore(user_id):
         conn = get_conn()
@@ -122,7 +139,8 @@ def register(app, session_cookie):
             email = get_user_email(conn, user_id)
             if email is None:
                 abort(404)
-            restore_user(conn, email)
+            if restore_user(conn, email) is None:
+                abort(404)
             conn.commit()
         finally:
             conn.close()

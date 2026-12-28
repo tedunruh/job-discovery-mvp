@@ -53,12 +53,16 @@ class Base(unittest.TestCase):
                 if a["email"] == address:
                     a["revoked_at"] = at(17)
                     self.sessions = {t: u for t, u in self.sessions.items() if u != a["id"]}
+                    return a["id"]
+            return None
 
         def restore(conn, address):
             self.restored.append(address)
             for a in self.accounts.values():
                 if a["email"] == address:
                     a["revoked_at"] = None
+                    return a["id"]
+            return None
 
         patches = [
             mock.patch.object(admin, "get_conn", lambda: mock.MagicMock()),
@@ -118,6 +122,41 @@ class OnlyTheOwner(Base):
         self.assertTrue(rules)
         for rule in rules:
             self.assertTrue(getattr(dapp.app.view_functions[rule.endpoint], "owner_only", False), rule.rule)
+
+
+class NoMethodGivesItAway(Base):
+    """SC-87: whatever the method, and whoever asks, /admin answers exactly like an address that does not exist."""
+    METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PROPFIND"]
+    PATHS = ["/admin", "/admin/", "/admin/people", f"/admin/people/{PAT}/remove", f"/admin/people/{SAM}/restore",
+             "/admin/people/99/remove",
+             # doubled slashes: the framework tidies these with a redirect before the owner check runs
+             "/admin//", f"/admin//people/{PAT}/remove", f"/admin/people//{SAM}/restore", f"/admin/people/{PAT}//remove",
+             f"/admin///people/{PAT}/remove"]
+
+    def answer(self, token, method, path):
+        response = self.client(token).open(path, method=method, headers=ORIGIN)
+        return response.status_code, response.data, sorted((k, v) for k, v in response.headers)
+
+    def test_every_method_on_every_address_matches_a_made_up_address(self):
+        for token in (None, "stale-token", "pat-token", "sam-token"):
+            for method in self.METHODS:
+                expected = self.answer(token, method, "/no-such-page")
+                self.assertEqual(expected[0], 404)
+                for path in self.PATHS:
+                    self.assertEqual(self.answer(token, method, path), expected, (token, method, path))
+        self.assertEqual(self.removed + self.restored, [])
+
+    def test_a_refused_visitors_cookie_is_not_renewed(self):
+        with mock.patch.object(admin, "get_session_user", lambda conn, token: (self.sessions.get(token), True)):
+            refused = self.client("pat-token").get("/admin")
+            self.assertEqual(refused.status_code, 404)
+            self.assertNotIn("Set-Cookie", refused.headers)
+            self.assertIn("Set-Cookie", self.client("owner-token").get("/admin").headers)
+
+    def test_other_pages_still_send_a_wrong_method_to_the_dashboard(self):
+        response = self.client().get("/logout")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/")
 
 
 class SecondGuard(Base):
@@ -195,6 +234,11 @@ class RemoveAndRestore(Base):
     def test_an_unknown_account_is_not_found(self):
         self.assertEqual(self.post("/admin/people/99/remove").status_code, 404)
         self.assertEqual(self.post("/admin/people/99/restore").status_code, 404)
+
+    def test_it_never_says_it_worked_when_nothing_matched(self):
+        for name, path in (("remove_user", f"/admin/people/{PAT}/remove"), ("restore_user", f"/admin/people/{SAM}/restore")):
+            with mock.patch.object(admin, name, lambda conn, address: None):
+                self.assertEqual(self.post(path).status_code, 404, path)
 
     def test_restore_gives_access_back(self):
         response = self.post(f"/admin/people/{SAM}/restore")
