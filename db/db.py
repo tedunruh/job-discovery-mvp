@@ -811,6 +811,10 @@ def mark_full_ingest_done(conn, company_id):
         cur.execute("UPDATE companies SET full_ingest_at = now() WHERE id = %s", (company_id,))
 
 
+# A product or UX design title, as Postgres reads it: the Workday boards with one open are read first (SC-106).
+PRODUCT_DESIGN_TITLE = r"\y(product|ux|ui|user experience|interaction|visual)( ?/ ?(ux|ui))? design"
+
+
 def get_companies_to_scan(conn):
     """Every company that isn't switched off (tier 'off'). `tier` says how to scan it - see
     the tier note in schema.sql. Coverage is Scout's job, not a per-user list."""
@@ -818,10 +822,14 @@ def get_companies_to_scan(conn):
         cur.execute(
             """
             SELECT c.id, c.name, c.ats_type, c.ats_identifier, c.full_ingest_at, c.tier, c.scan_marker,
-                   sh.last_checked_at
+                   sh.last_checked_at,
+                   c.ats_type = 'workday' AND EXISTS (
+                       SELECT 1 FROM postings p WHERE p.company_id = c.id AND p.status = 'open' AND p.title ~* %s
+                   ) AS posts_design
             FROM companies c LEFT JOIN source_health sh ON sh.company_id = c.id
             WHERE c.tier <> 'off' ORDER BY c.name
-            """
+            """,
+            (PRODUCT_DESIGN_TITLE,),
         )
         return cur.fetchall()
 

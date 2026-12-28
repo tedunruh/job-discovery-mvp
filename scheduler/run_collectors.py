@@ -70,17 +70,17 @@ FETCH_WORKERS = 8
 RUN_INTERVAL_SECONDS = 15 * 60
 COLD_SLICES = 16
 TAIL_WORKERS = 12
-# Workday refuses often (GitHub's servers outright, Render's about half the time), so it is asked rarely (SC-106, chosen
-# 12/28): each board every 2 hours, and only while it is between 8 AM and 8 PM somewhere in the continental US (accounts
-# hold no time zone), longest unchecked first and never more than a cap per run.
-WORKDAY_GAP_HOURS = 2
-WORKDAY_EARLY_MINUTES = 10  # runs sit on a 15-minute grid: a board checked 1h55 ago counts as due
-WORKDAY_CAP = 40            # about 290 boards over the 8 runs of 2 hours
+# Workday refuses often (GitHub's servers outright, Render's about four times in ten), too often to read every board every
+# 2 hours (SC-106). So each board is due about once a day, only while it is between 8 AM and 8 PM somewhere in the
+# continental US (accounts hold no time zone), and boards with a product or UX design role open are read first; the
+# others get what is left of each run.
+WORKDAY_GAP_HOURS = 20
+WORKDAY_EARLY_MINUTES = 10  # runs sit on a 15-minute grid
+WORKDAY_CAP = 40
 WORKDAY_OPENS = (ZoneInfo("America/New_York"), 8)
 WORKDAY_CLOSES = (ZoneInfo("America/Los_Angeles"), 20)
-# A full read of each board about once a day (the quick check catches changes in between): the checks of one day are
-# numbered, and a board is read in full on the one that matches its id.
-WORKDAY_FULL_TURNS = 7
+# The quick check catches changes; a full read every few days (by board id) catches a role swapped for another.
+WORKDAY_FULL_DAYS = 3
 # SC-106: Workday refuses GitHub's servers, so a second job (on Render) reads only Workday. If that job goes this long
 # without finishing a run, the main run says so, once.
 SIDE_JOB_SILENT_MINUTES = 180
@@ -171,15 +171,14 @@ def workday_hours(now):
 
 
 def _workday_full_turn(company_id, now=None):
-    east, opens = WORKDAY_OPENS
-    local = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).astimezone(east)
-    check = ((local.hour - opens) * 60 + local.minute) // (WORKDAY_GAP_HOURS * 60)
-    return company_id % WORKDAY_FULL_TURNS == check % WORKDAY_FULL_TURNS
+    east, _ = WORKDAY_OPENS
+    day = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).astimezone(east).toordinal()
+    return company_id % WORKDAY_FULL_DAYS == day % WORKDAY_FULL_DAYS
 
 
 def select_workday(boards, now):
-    """The Workday boards due now: none at night; otherwise those not checked for WORKDAY_GAP_HOURS (or ever), longest
-    overdue first, at most WORKDAY_CAP."""
+    """The Workday boards due now: none at night; otherwise those not checked for WORKDAY_GAP_HOURS (or ever), boards with
+    design roles first and then longest overdue, at most WORKDAY_CAP."""
     if not workday_hours(now):
         return []
     wait = WORKDAY_GAP_HOURS * 3600 - WORKDAY_EARLY_MINUTES * 60
@@ -189,7 +188,7 @@ def select_workday(boards, now):
         overdue = float("inf") if last is None else now - last.timestamp() - wait
         if overdue >= 0:
             due.append((overdue, c))
-    due.sort(key=lambda pair: -pair[0])
+    due.sort(key=lambda pair: (not pair[1].get("posts_design"), -pair[0]))
     return [c for _, c in due[:WORKDAY_CAP]]
 
 
@@ -464,11 +463,11 @@ def _deliver(new_postings_by_user, health_alerts, web=None):
 
 
 def order_for_fairness(boards):
-    """Least-recently-checked first (never-checked boards lead). When a backlog is bigger than one
+    """Least-recently-checked first (never-checked boards lead), except that Workday boards with design roles go before all. When a backlog is bigger than one
     run's time budget, the budget cuts the list off; ordering by name would let the same early
     boards win every run and starve the rest. This way the cut-off boards go first next time."""
     oldest = datetime.min.replace(tzinfo=timezone.utc)
-    return sorted(boards, key=lambda c: c.get("last_checked_at") or oldest)
+    return sorted(boards, key=lambda c: (not c.get("posts_design"), c.get("last_checked_at") or oldest))
 
 
 def _wants_posting(user_id, posting, profiles, categories, keywords):
@@ -783,6 +782,8 @@ def _scan_tail(conn, tail, health_alerts, fan_out):
                     blocked[company["ats_type"]] = blocked.get(company["ats_type"], 0) + 1
                     continue
                 stats["scanned"] += 1
+                if error is not None and company["ats_type"] == "workday" and _is_rate_limit(error):
+                    continue  # refused, not broken: no failure counted, and still first in line
                 if error is not None:
                     acc["failed"].append(cid)
                     continue

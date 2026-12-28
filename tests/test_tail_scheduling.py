@@ -112,33 +112,40 @@ class WorkdayCadence(unittest.TestCase):
         self.assertFalse(rc.workday_hours(self.at(2026, 12, 29, 4, 0)))
         self.assertTrue(rc.workday_hours(self.at(2027, 6, 1, 12, 0)))      # summer: 8 AM New York is 12:00 UTC
 
-    def test_due_every_two_hours_longest_overdue_first_and_capped(self):
-        boards = [wd(1, hours_ago=1.5, now=self.DAY), wd(2, hours_ago=1.9, now=self.DAY), wd(3, hours_ago=9, now=self.DAY), wd(4, now=self.DAY)]
-        self.assertEqual([c["id"] for c in rc.select_tail(boards, now=self.DAY.timestamp())], [4, 3, 2])
-        many = [wd(i, now=self.DAY) for i in range(300)]
-        self.assertEqual(len(rc.select_tail(many, now=self.DAY.timestamp())), rc.WORKDAY_CAP)
+    def test_due_once_a_day_design_boards_first_then_longest_overdue_and_capped(self):
+        boards = [wd(1, hours_ago=19, now=self.DAY), wd(2, hours_ago=21, now=self.DAY), wd(3, hours_ago=50, now=self.DAY), wd(4, now=self.DAY),
+                  dict(wd(5, hours_ago=22, now=self.DAY), posts_design=True)]
+        picked = rc.order_for_fairness(rc.select_tail(boards, now=self.DAY.timestamp()))
+        self.assertEqual([c["id"] for c in picked], [5, 4, 3, 2])
+        many = [wd(i, now=self.DAY) for i in range(300)] + [dict(wd(999, now=self.DAY), posts_design=True)]
+        picked = rc.select_tail(many, now=self.DAY.timestamp())
+        self.assertEqual((len(picked), picked[0]["id"]), (rc.WORKDAY_CAP, 999))
         self.assertEqual(rc.select_tail(many, now=self.at(2026, 12, 29, 6, 0)), [])  # night
 
     def test_core_workday_waits_its_turn_and_other_core_runs_every_time(self):
-        core = [wd(1, "core", 0.5, self.DAY), wd(2, "core", 3, self.DAY), board(100, "core")]
+        core = [wd(1, "core", 5, self.DAY), wd(2, "core", 21, self.DAY), board(100, "core")]
         self.assertEqual(sorted(c["id"] for c in rc.select_core(core, now=self.DAY.timestamp())), [2, 100])
         self.assertEqual([c["id"] for c in rc.select_core(core, now=self.at(2026, 12, 29, 6, 0))], [100])
 
-    def test_every_board_is_checked_about_every_two_hours_all_day(self):
-        boards = [wd(i) for i in range(1, 290)]
-        by_id, checks, now = {c["id"]: c for c in boards}, {c["id"]: [] for c in boards}, datetime(2026, 12, 28, 13, 1, tzinfo=timezone.utc)
-        full = set()
-        while rc.workday_hours(now.timestamp()):
-            for c in rc.select_tail(boards, now=now.timestamp()):
-                by_id[c["id"]]["last_checked_at"] = now
-                checks[c["id"]].append(now)
-                if rc._workday_full_turn(c["id"], now.timestamp()):
-                    full.add(c["id"])
-            now += timedelta(minutes=15)
-        self.assertGreaterEqual(min(len(v) for v in checks.values()), 7)
-        self.assertLessEqual(max(len(v) for v in checks.values()), 9)
-        self.assertLessEqual(max((b - a).total_seconds() for v in checks.values() for a, b in zip(v, v[1:])), 2.25 * 3600)
-        self.assertEqual(full, set(by_id))  # each one read in full at least once in the day
+    def test_when_only_some_boards_fit_the_design_ones_are_read_every_day(self):
+        # as measured: about 6 boards answered per run and a run about every 30 minutes, for 289 boards
+        boards = [dict(wd(i), posts_design=i <= 119) for i in range(1, 290)]
+        by_id, reads = {c["id"]: c for c in boards}, {c["id"]: 0 for c in boards}
+        now = datetime(2026, 12, 28, 13, 1, tzinfo=timezone.utc)
+        for day in range(5):
+            while rc.workday_hours(now.timestamp()):
+                for c in rc.order_for_fairness(rc.select_tail(boards, now=now.timestamp()))[:6]:
+                    by_id[c["id"]]["last_checked_at"] = now
+                    reads[c["id"]] += 1
+                now += timedelta(minutes=30)
+            while not rc.workday_hours(now.timestamp()):
+                now += timedelta(minutes=30)
+        self.assertGreaterEqual(min(reads[i] for i in range(1, 120)), 4)
+        self.assertGreaterEqual(min(reads.values()), 1)  # the others still come round
+
+    def test_a_full_read_every_third_day(self):
+        days = [self.at(2026, 12, d, 17, 0) for d in (28, 29, 30)]
+        self.assertEqual([sum(rc._workday_full_turn(i, t) for t in days) for i in range(1, 7)], [1] * 6)
 
 
 class WorkTypeMatching(unittest.TestCase):
