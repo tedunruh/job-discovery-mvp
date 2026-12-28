@@ -125,7 +125,7 @@ class PerJobPlatforms(unittest.TestCase):
     def test_rippling_puts_the_role_before_the_company(self):
         text, calls = self.fetch("rippling", "acme", "uuid-1", {"description": {"company": "<p>About us</p>", "role": "<p>The job</p>"}})
         self.assertEqual(text, "The job\n\nAbout us")
-        self.assertEqual(calls[0][1], "https://ats.rippling.com/api/v2/board/acme/jobs/uuid-1")
+        self.assertEqual(calls[0][1], "https://api.rippling.com/platform/api/ats/v1/board/acme/jobs/uuid-1")
 
     def test_workday_builds_its_url_from_the_tenant_site_and_path(self):
         text, calls = self.fetch("workday", "nvidia.wd5/NVIDIAExternalCareerSite", "/job/US-CA/Designer_JR1",

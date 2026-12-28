@@ -1869,3 +1869,10 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rework count:** 0.
 **Root cause of the exposure:** channel names were plain Actions variables, which a public repo prints in its run logs. **Rule:** anything that works as a password, a channel name included, is a secret.
 **Verification:** unit tests. `quality_check.py` not run: no screen changed, and it creates a test account in the database it is pointed at.
+
+### 2026-12-27 — SC-99 part 1: Rippling is read from its job-board address
+**What shipped.** The address Scout read began answering with a browser check on 12/17, so no Rippling board was read for 10 days. Scout now reads `api.rippling.com`'s board list and job pages. A job listed once per location becomes one posting; a stored remote or hybrid label is kept when the new list is silent; a bare state ("FL") gets "United States".
+**Rework count:** 1. The first version saved the first location row in the posting, so the same job in another row order would have been rewritten every run; a test caught it.
+**Rule:** when rows are merged, nothing that depends on their order goes into what is stored.
+**Verification:** 877 unit tests (4 skipped). On a Neon branch, six boards saved twice: no stored label lost, nothing new on the second write. Read-only against production: 121 of 132 stored open roles on the 25 busiest boards came back under the same id.
+**Not verified:** whether the new address answers GitHub's servers (the first run after the merge shows it). New remote roles whose location text does not say so will look on-site (accepted by Ted on the card). `quality_check.py` not run: no screen changed.
