@@ -1945,3 +1945,9 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Root cause:** no check for a class name already taken (added to `quality_check.py`); base64 decoding ignores bad characters unless the result is checked.
 **Verification:** unit tests; on a Neon branch a full collector run with one made-up job sent one push to the person with a device, one email to the person without, nothing real; the browser states driven with a stand-in push service; a tap opens the job's panel.
 **Not verified:** a real push to a real phone, watch or browser (needs the live key); a real email.
+
+### 2026-12-28 — SC-106: Workday read by its own job on Render
+**What shipped.** `COLLECT_ONLY` / `COLLECT_SKIP` split the collector; GitHub skips Workday and warns if the Render job stops for 3 hours; a full read per board once a day; `scripts/workday_switch.py` makes the catch-up silent.
+**Rework count:** 0 in the code. The rehearsal's first "job stopped" check was wrong (the test left a newer main run in the copy).
+**Verification:** unit tests; on a Neon branch with Workday answers made up: first read stored roles with no alerts, a second alerted, the main run asked no Workday board, the warning fired once.
+**Not verified:** real Workday answers at volume from Render (a 10-request test got 8 answers and 2 refusals, so the 5-refusal pause may trip).
