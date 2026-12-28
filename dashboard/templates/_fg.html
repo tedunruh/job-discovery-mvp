@@ -68,7 +68,7 @@
 <dialog class="fg-dialog" id="{{ id }}" aria-labelledby="{{ id }}-heading"{% if static %} open data-fg-static{% endif %}>
   <div class="fg-dialog-head">
     <h2 class="fg-display fg-display--page" id="{{ id }}-heading" tabindex="-1" data-dialog-title>{{ title }}</h2>
-    <form method="dialog"><button class="fg-icon-button" aria-label="{{ close_label }}">{{ icon_close() }}</button></form>
+    <form method="dialog"><button class="fg-icon-button" aria-label="{{ close_label }}"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.5 3.5l11 11M14.5 3.5l-11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></form>
   </div>
   <div class="fg-dialog-body">{{ caller() }}</div>
 </dialog>
