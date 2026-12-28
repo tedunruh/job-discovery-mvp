@@ -1876,3 +1876,10 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rule:** when rows are merged, nothing that depends on their order goes into what is stored.
 **Verification:** 877 unit tests (4 skipped). On a Neon branch, six boards saved twice: no stored label lost, nothing new on the second write. Read-only against production: 121 of 132 stored open roles on the 25 busiest boards came back under the same id.
 **Not verified:** whether the new address answers GitHub's servers (the first run after the merge shows it). New remote roles whose location text does not say so will look on-site (accepted by Ted on the card). `quality_check.py` not run: no screen changed.
+
+### 2026-12-27 — SC-99 part 2: Greenhouse is asked for fewer boards
+**What shipped.** Greenhouse boards are picked by how long since each was checked (hot after 2 h, cold after 4 h, longest overdue first, at most 422 a run plus the core ones), 4 at a time instead of 8. A refusal now prints its status and Retry-After. Other sites pick exactly as before.
+**Rework count:** 1. The cloud night run wrote this as a patch that only exists in a claude.ai project, so it was written again from the card.
+**Rule:** a night run that cannot push leaves its change somewhere the next run can read, such as the card itself.
+**Verification:** 881 unit tests (4 skipped), including a simulated 12 hours of late runs (hot under 3 h, cold under 5 h). Production counts: 1,471 hot and 3,813 cold boards, which needs exactly 422 a run if every run is on time, so late runs stretch the waits a little.
+**Not verified:** whether about 503 requests a run stays under Greenhouse's limit (the next 20 runs show it). `quality_check.py` not run: no screen changed.
