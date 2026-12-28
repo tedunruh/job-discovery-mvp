@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from collectors import ashby, greenhouse, http, lever, pay, rippling, workable, workday
+from collectors import ashby, descriptions, greenhouse, http, lever, pay, rippling, workable, workday
 from collectors.filters import is_design_role
 from dashboard.filters import work_type
 from db.db import (
@@ -89,11 +89,18 @@ TAIL_CHUNK = 48  # boards fetched per batch: the time budget is only checked bet
 # Per-ATS cap on simultaneous requests, so a few thousand boards don't hammer one host.
 TAIL_PER_ATS = {"greenhouse": 4, "ashby": 5, "lever": 4, "workable": 4, "rippling": 4, "workday": 3}
 TAIL_COMMIT_EVERY = 100
+# SC-106: the Workday job asks one request every few seconds, so it works in small batches (the time budget is checked
+# between them) and reads fewer descriptions a run; the rest wait for the next run.
+SIDE_JOB_CHUNK = 6
+SIDE_JOB_DESCRIPTIONS = 60
 # An ATS that answers this many requests in one run with 429/403 is rate-limiting or blocking
 # us. Stop asking it for the rest of the run (the boards stay first in line for the next
 # run) instead of failing hundreds of boards and prolonging the block - Workable once held
 # one for ~23 hours.
 RATE_LIMIT_TRIP = 5
+# SC-106: Workday refuses single requests even when it is otherwise answering, so for it only refusals in a row count
+# (a board that answers starts the count again). Elsewhere every refusal in the run counts.
+TRIP_IN_A_ROW = {"workday"}
 # When an ATS trips the breaker, stop asking it for a while (it was refusing the collector's servers for over a day, and
 # retrying every run only gave it more to refuse). The first refusal pauses it 1 hour, a second in a row 2, then 4, then 6
 # hours. After the pause the next run asks again (the breaker stops that at RATE_LIMIT_TRIP refusals); one success clears it.
@@ -168,6 +175,8 @@ class AtsBlocked(Exception):
 def _note_success(ats):
     with _rate_lock:
         _succeeded[ats] = _succeeded.get(ats, 0) + 1
+        if ats in TRIP_IN_A_ROW and _rate_limited.get(ats, 0) < RATE_LIMIT_TRIP:  # once tripped, stays tripped this run
+            _rate_limited[ats] = 0
 
 
 def _note_board(tally, ats):
@@ -493,6 +502,7 @@ def _run(health_alerts):
         web = WebAlerts.load(conn, all_users)
         _describer = DescriptionStep(
             build_gate(all_users, all_user_profiles, all_user_categories, all_user_keywords),
+            budget=descriptions.FetchBudget(max_requests=SIDE_JOB_DESCRIPTIONS) if _side_job() else None,
             settings_loaded_at=settings_loaded_at,
             extra_queries=extra_workday_queries(all_users, all_user_profiles, all_user_categories, all_user_keywords))
         everything = [c for c in get_companies_to_scan(conn) if c["ats_type"] in sites]
@@ -742,12 +752,13 @@ def _scan_tail(conn, tail, health_alerts, fan_out):
         acc["markers"] = {}
         acc["wide"] = []
 
+    size = SIDE_JOB_CHUNK if _side_job() else TAIL_CHUNK
     with ThreadPoolExecutor(max_workers=TAIL_WORKERS) as pool:
-        for start in range(0, len(tail), TAIL_CHUNK):
+        for start in range(0, len(tail), size):
             if time.time() - t0 > TAIL_TIME_BUDGET_SECONDS:
                 stats["skipped_budget"] = len(tail) - start  # next run picks these up
                 break
-            chunk = tail[start:start + TAIL_CHUNK]
+            chunk = tail[start:start + size]
             conn.commit()  # nothing pending while we wait on the network
             results = list(pool.map(_fetch_tail, chunk))
             conn = ensure_conn(conn)
