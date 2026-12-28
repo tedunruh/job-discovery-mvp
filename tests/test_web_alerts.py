@@ -57,7 +57,7 @@ class WhoGetsWhat(unittest.TestCase):
             web.new_jobs(1, [job("Juniper Labs")])
         self.assertEqual(len(web.waiting[1]), 2)
 
-    def finish(self, web, queued=None, recent=(), sent_today=0, cap="50"):
+    def finish(self, web, queued=None, recent=(), sent_today=0, cap="50", refuse=False):
         """web.finish() with the database faked: what was sent, held for later and forgotten."""
         alerts, names = [], ("get_queued_alert_emails", "users_emailed_within", "count_alert_emails_today",
                              "queue_alert_email", "delete_queued_alert_emails", "record_alert_email", "_send_email", "get_conn")
@@ -68,6 +68,8 @@ class WhoGetsWhat(unittest.TestCase):
             try:
                 for n, value in returns.items():
                     fakes[n].return_value = value
+                if refuse:
+                    fakes["_send_email"].side_effect = ValueError("refused")
                 web.finish(alerts)
             finally:
                 for p in patches.values():
@@ -98,10 +100,11 @@ class WhoGetsWhat(unittest.TestCase):
         self.assertEqual(fakes["delete_queued_alert_emails"].call_args.args[1], [7])
         fakes["record_alert_email"].assert_called_once()
 
-    def test_held_roles_are_dropped_once_a_device_is_on(self):
-        fakes, _ = self.finish(self.web({1: [SUB]}), queued={1: ("a@example.test", [7], [JOB])})
+    def test_a_role_held_for_a_failing_device_survives_a_quiet_run(self):
+        web = self.web({1: [SUB]})  # a new run: nothing says the push failed last time
+        fakes, _ = self.finish(web, queued={1: ("a@example.test", [7], [JOB])}, recent={1})
+        fakes["delete_queued_alert_emails"].assert_not_called()
         fakes["_send_email"].assert_not_called()
-        self.assertEqual(fakes["delete_queued_alert_emails"].call_args.args[1], [7])
 
     def test_a_gone_device_is_forgotten_and_not_tried_again(self):
         web = self.web({1: [SUB]})
@@ -112,6 +115,37 @@ class WhoGetsWhat(unittest.TestCase):
         with mock.patch.object(web_alerts, "get_conn"), mock.patch.object(web_alerts, "delete_push_endpoint") as delete:
             web.finish([])
         self.assertEqual(delete.call_args.args[1], SUB["endpoint"])
+
+    def test_a_dead_only_device_falls_back_to_email_and_keeps_every_role(self):
+        web = self.web({1: [SUB]})
+        with mock.patch.dict(os.environ, {"ALERT_EMAILS": "1"}), \
+             mock.patch.object(web_alerts.webpush, "send", return_value="gone"):
+            web.new_jobs(1, [JOB])
+            web.new_jobs(1, [job("Juniper Labs")])
+        self.assertEqual((len(web.waiting[1]), web.devices[1]), (2, []))
+        fakes, _ = self.finish_with_devices_deleted(web)
+        fakes["_send_email"].assert_called_once()
+
+    def finish_with_devices_deleted(self, web):
+        with mock.patch.object(web_alerts, "delete_push_endpoint"):
+            return self.finish(web)
+
+    def test_a_device_that_refuses_gets_the_email_instead(self):
+        web = self.web({1: [SUB]})
+        with mock.patch.dict(os.environ, {"ALERT_EMAILS": "1"}), \
+             mock.patch.object(web_alerts.webpush, "send", return_value="failed"):
+            web.new_jobs(1, [JOB])
+        fakes, _ = self.finish(web)
+        fakes["_send_email"].assert_called_once()
+
+    def test_a_refused_email_keeps_every_role_and_waits(self):
+        web, held = self.web(), job("Juniper Labs")
+        web.waiting = {1: [JOB]}
+        fakes, alerts = self.finish(web, queued={1: ("a@example.test", [7], [held])}, refuse=True)
+        fakes["delete_queued_alert_emails"].assert_not_called()
+        self.assertEqual(fakes["queue_alert_email"].call_args.args[1:], (1, [JOB]))
+        fakes["record_alert_email"].assert_called_once()  # so it is not retried until the 3 hours are up
+        self.assertIn("tried again", alerts[-1])
 
     def test_ntfy_still_goes_out_as_before(self):
         web = mock.Mock()

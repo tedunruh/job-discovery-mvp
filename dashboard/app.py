@@ -26,6 +26,7 @@ from dashboard.pay_line import pay_line
 from db.db import (
     SESSION_TTL_DAYS,
     create_session,
+    delete_all_push_subscriptions,
     delete_session,
     get_conn,
     get_user_email,
@@ -347,6 +348,7 @@ def logout_everywhere():
     conn = get_conn()
     try:
         revoke_user_sessions(conn, g.user_id)
+        delete_all_push_subscriptions(conn, g.user_id)
         conn.commit()
     finally:
         conn.close()

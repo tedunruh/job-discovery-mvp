@@ -137,14 +137,13 @@ class WebAlerts:
     def push(self, user_id, title, body, path):
         """Send to every device this person turned on. True if at least one took it."""
         sent = False
-        for sub in self.devices.get(user_id, ()):
-            if sub["endpoint"] in self.gone:
-                continue
+        for sub in list(self.devices.get(user_id, ())):
             result = webpush.send(sub, title, body, path)
             if result == "sent":
                 sent = True
             elif result == "gone":
                 self.gone.add(sub["endpoint"])
+                self.devices[user_id] = [s for s in self.devices[user_id] if s["endpoint"] != sub["endpoint"]]
             else:
                 self.failed += 1
         return sent
@@ -152,9 +151,10 @@ class WebAlerts:
     def new_jobs(self, user_id, postings):
         if not postings:
             return
-        if any(s["endpoint"] not in self.gone for s in self.devices.get(user_id, ())):
-            self.push(user_id, *new_jobs_message(postings))
-        elif emails_on() and self.emails.get(user_id):
+        if self.devices.get(user_id):
+            if self.push(user_id, *new_jobs_message(postings)):
+                return
+        if emails_on() and self.emails.get(user_id):  # no device, or none took it: the email backup
             self.waiting.setdefault(user_id, []).extend(postings)
 
     def finish(self, health_alerts):
@@ -197,7 +197,9 @@ class WebAlerts:
         for user_id in sorted(set(self.waiting) | set(queued)):
             fresh = self.waiting.pop(user_id, [])
             address, held_ids, held = queued.get(user_id) or (self.emails.get(user_id), [], [])
-            if self.devices.get(user_id) or not address:  # alerts are on for a device now: no email
+            # A held role stays until it is emailed, even if the person has a device: it is held because that device did
+            # not take it. Turning alerts on clears the queue (dashboard/alerts.py).
+            if not address:
                 delete_queued_alert_emails(conn, held_ids)
             elif user_id in recent or sent_today >= cap:
                 over_cap += 1 if fresh and user_id not in recent else 0
@@ -205,14 +207,17 @@ class WebAlerts:
             else:
                 try:
                     _send_email(address, *email_content(held + fresh))
-                    record_alert_email(conn, user_id)
-                    sent_today += 1
                 except Exception as e:  # noqa: BLE001 - never print the address
                     print(f"alert email failed: {type(e).__name__}")
-                    failed += 1
-                delete_queued_alert_emails(conn, held_ids)
+                    failed += 1 if fresh else 0
+                    queue_alert_email(conn, user_id, fresh)  # nothing is lost: it goes with the next try
+                else:
+                    delete_queued_alert_emails(conn, held_ids)
+                # A try counts, sent or refused, so a refusal waits 3 hours instead of being retried every run.
+                record_alert_email(conn, user_id)
+                sent_today += 1
             conn.commit()
         if failed:
-            health_alerts.append(f"Alert email failed for {failed} person(s) this run.")
+            health_alerts.append(f"Alert email failed for {failed} person(s) this run; it is tried again in {EMAIL_GAP_HOURS} hours.")
         if over_cap:
             health_alerts.append(f"Alert email limit of {cap} a day reached: {over_cap} person(s) waiting.")

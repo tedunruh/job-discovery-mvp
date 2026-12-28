@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -22,12 +23,24 @@ RECORD = os.path.join(ROOT, "private", "needs-push.json")  # git-ignored: what w
 URGENT = {"now": 0, "today": 1}
 
 
-def pick(items):
+def is_open(data, now):
+    """Open as the board shows it: no status yet, or a snooze that has run out, counts."""
+    status = data.get("status") or "open"
+    if status != "snoozed":
+        return status == "open"
+    try:
+        until = datetime.fromisoformat(str(data.get("snoozedUntil", "")).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return (until if until.tzinfo else until.replace(tzinfo=timezone.utc)) <= now
+
+
+def pick(items, now=None):
     """The items worth a push, most urgent first."""
-    out = []
+    now, out = now or datetime.now(timezone.utc), []
     for item in items:
         data = {**item.get("data", item), "id": item.get("id")}
-        if data.get("status") == "open" and data.get("urgency") in URGENT and not data.get("pushedAt"):
+        if is_open(data, now) and data.get("urgency") in URGENT and not data.get("pushedAt"):
             out.append(data)
     return sorted(out, key=lambda d: URGENT[d["urgency"]])
 
@@ -42,7 +55,7 @@ def already_sent(record, deliver_at):
 
 def run(items, send, now=None, record=RECORD):
     """Returns (what happened, ids covered)."""
-    wanted = pick(items)
+    wanted = pick(items, now)
     if not wanted:
         return "nothing to push", []
     deliver_at, ids = next_seven_am(now), [d["id"] for d in wanted]

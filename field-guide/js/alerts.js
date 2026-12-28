@@ -60,12 +60,15 @@
   }
 
   function view(name) {
+    // A browser that can't turn alerts on still lists the devices that have them, so they can be turned off.
+    var listToo = devices.length && (name === "safari" || name === "blocked" || name === "unsupported");
     Array.prototype.forEach.call(box.querySelectorAll("[data-view]"), function (part) {
-      part.hidden = part.getAttribute("data-view") !== name;
+      var which = part.getAttribute("data-view");
+      part.hidden = which !== name && !(listToo && which === "on");
     });
-    $("[data-alerts-word]").textContent = { on: "On", asking: "Waiting", blocked: "Blocked here" }[name] || (emails ? "Off · by email" : "Off");
+    $("[data-alerts-word]").textContent = { on: "On", asking: "Waiting", blocked: "Blocked here" }[name] || (emails && !devices.length ? "Off · by email" : "Off");
     var line = $("[data-alerts-email]");
-    line.textContent = emails ? EMAIL_LINES[name] || "" : "";
+    line.textContent = emails ? EMAIL_LINES[devices.length ? "on" : name] || "" : "";
     line.hidden = !line.textContent;
     $("[data-alerts-status]").classList.toggle("fg-status--paused", name !== "on");
   }
@@ -104,10 +107,11 @@
     var here = devices.some(isHere);
     var canTurnOn = supported && !(iOS && !installed) && Notification.permission !== "denied";
     $("[data-alerts-here]").hidden = here || !canTurnOn;
-    if (devices.length) view("on");
-    else if (iOS && !installed) view("safari");
+    // This browser's own state comes first: another device being on must not hide the steps or the block here.
+    if (iOS && !installed) view("safari");
+    else if (supported && Notification.permission === "denied") view("blocked");
+    else if (devices.length) view("on");
     else if (!supported) view("unsupported");
-    else if (Notification.permission === "denied") view("blocked");
     else view("off");
     box.hidden = false;
   }
@@ -176,6 +180,17 @@
       line.hidden = false;
     }).catch(function () { fail("I couldn't send the test just now. Try again in a moment."); });
   }
+
+  // Signing out turns alerts off on this device, so a shared or lost browser stops getting them.
+  document.addEventListener("submit", function (e) {
+    var form = e.target, here = devices.filter(isHere)[0];
+    if (form.getAttribute("action") !== "/logout" || !here) return;
+    e.preventDefault();
+    // Both, each on its own: if Scout can't be told, the browser still unsubscribes and the next push finds it gone.
+    var off = Promise.all([ask("/alerts/off", { id: here.id }).catch(function () {}), mine.unsubscribe()]);
+    var slow = new Promise(function (done) { setTimeout(done, 4000); });  // never keep someone from signing out
+    Promise.race([off, slow]).catch(function () {}).then(function () { form.submit(); });
+  });
 
   box.addEventListener("click", function (e) {
     if (e.target.closest("[data-alerts-turn-on]")) turnOn();

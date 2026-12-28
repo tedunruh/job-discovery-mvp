@@ -43,6 +43,11 @@ class PushNeeds(unittest.TestCase):
         self.assertEqual(self.run_it(items), ("nothing to push", []))
         self.post.assert_not_called()
 
+    def test_no_status_and_an_ended_snooze_count_as_open(self):
+        items = [item(1, status=None), item(2, status="snoozed", snoozedUntil="2026-12-28T00:00:00Z"),
+                 item(3, status="snoozed", snoozedUntil="2027-01-05T00:00:00Z"), item(4, status="snoozed")]
+        self.assertEqual(self.run_it(items)[1], ["n-1", "n-2"])
+
     def test_a_second_call_the_same_night_sends_nothing(self):
         self.run_it([item(1)])
         _, ids = self.run_it([item(2)])

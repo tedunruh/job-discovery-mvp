@@ -51,10 +51,11 @@ def main(argv=None):
                 print(f"sent {sent} of {len(on_ntfy)}")
         else:
             off = args.step == "off"
-            chosen = [t for t in testers if t["ntfy_off"] != off]
-            ready = sum(1 for t in chosen if t["devices"])
+            # Only someone with alerts on in Scout is switched off: anyone else would stop hearing from it at all.
+            chosen = [t for t in testers if t["ntfy_off"] != off and (t["devices"] or not off)]
+            kept = sum(1 for t in testers if not t["ntfy_off"] and not t["devices"]) if off else 0
             print(f"{len(chosen)} tester(s) would have ntfy switched {'off' if off else 'back on'}"
-                  + (f"; {ready} of them have alerts on in Scout" if off else ""))
+                  + (f"; {kept} stay on ntfy because they have not turned on alerts in Scout" if kept else ""))
             if args.write:
                 set_ntfy_off(conn, [t["id"] for t in chosen], off)
                 conn.commit()
