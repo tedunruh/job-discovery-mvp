@@ -30,14 +30,15 @@ class Dialog(unittest.TestCase):
 
 class SignOutEverywhere(unittest.TestCase):
     def test_it_ends_only_the_signed_in_persons_sessions(self):
-        ended = []
+        ended, unpushed = [], []
         with mock.patch.object(dapp, "get_conn", lambda: mock.MagicMock()), \
+             mock.patch.object(dapp, "delete_all_push_subscriptions", lambda conn, user_id: unpushed.append(user_id)), \
              mock.patch.object(dapp, "get_session_user", lambda conn, token: ((7, False) if token == "mine" else (None, False))), \
              mock.patch.object(dapp, "revoke_user_sessions", lambda conn, user_id: ended.append(user_id)):
             client = dapp.app.test_client()
             client.set_cookie(dapp.SESSION_COOKIE, "mine")
             response = client.post("/logout/everywhere", data={"user_id": "1"}, headers=ORIGIN)
-            self.assertEqual((response.status_code, ended), (302, [7]))
+            self.assertEqual((response.status_code, ended, unpushed), (302, [7], [7]))  # alerts stop on every device
             self.assertIn("/login", response.headers["Location"])
             signed_out = dapp.app.test_client().post("/logout/everywhere", headers=ORIGIN)
             self.assertEqual((signed_out.status_code, ended), (302, [7]))

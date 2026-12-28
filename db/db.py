@@ -1487,6 +1487,12 @@ def delete_push_subscription(conn, user_id, subscription_id):
         cur.execute("DELETE FROM push_subscriptions WHERE id = %s AND user_id = %s", (subscription_id, user_id))
 
 
+def delete_all_push_subscriptions(conn, user_id):
+    """Sign out everywhere: no device of this person's keeps getting alerts. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM push_subscriptions WHERE user_id = %s", (user_id,))
+
+
 def delete_push_endpoint(conn, endpoint):
     """The push service says this subscription no longer exists. Caller commits."""
     with conn.cursor() as cur:

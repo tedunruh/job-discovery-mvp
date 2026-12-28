@@ -1973,3 +1973,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rework count:** 2 (pacing, then schedule).
 **Root cause:** the collector's cadence was designed around what we wanted to read, not what Workday will answer.
 **Verification:** unit tests, including a simulated day. **Not verified:** that Workday answers at this rate.
+
+### 2026-12-28 — SC-94 fixes from the independent check
+**What shipped.** Push addresses are checked strictly and redirects are never followed (a signed-in person could make the server connect elsewhere); a dead or refusing device falls back to email; a refused email keeps its roles; sign out turns alerts off on that device (everywhere: on all); Settings shows the iPhone steps and "Blocked" even when another device is on; `switch_to_web_push.py off` leaves testers without a device on ntfy.
+**Rework count:** 1 (the check ran after the merge).
+**Root cause:** merged before the independent check; an allow-list was checked with one URL parser while another made the connection; tests covered the happy path of each sender.

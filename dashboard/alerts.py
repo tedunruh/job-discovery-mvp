@@ -38,7 +38,7 @@ def _devices(user_id):
 
 
 def _text(value, limit):
-    return value.strip()[:limit] if isinstance(value, str) else ""
+    return "".join(c for c in value if c.isprintable()).strip()[:limit] if isinstance(value, str) else ""
 
 
 def register_alerts(app, require_login):
