@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import requests
@@ -113,6 +113,27 @@ def notify_checkins(items, ntfy_topic, click):
         message = "\n".join(f"{i['company']}: {i['title']}" for i in items[:10])
     payload = {"topic": ntfy_topic, "title": title, "message": message, "priority": 3, "click": click}
     return _post(payload, "Check-in")
+
+
+def next_seven_am(now=None):
+    """The next 7:00 AM Central after now (SC-93: night runs finish while the owner sleeps)."""
+    local = (now or datetime.now(timezone.utc)).astimezone(LOCAL_TZ)
+    seven = local.replace(hour=7, minute=0, second=0, microsecond=0)
+    if seven <= local:
+        seven = datetime.combine(local.date() + timedelta(days=1), seven.time(), tzinfo=LOCAL_TZ)
+    return seven
+
+
+def notify_needs_you(title, count, link, deliver_at):
+    """One push about open "Needs you" items, on the owner's health channel, held by ntfy until deliver_at (SC-93).
+    Returns "sent", "failed" or "no channel": unlike the health alerts, an unset channel is never counted as sent."""
+    topic = os.environ.get("NTFY_HEALTH_TOPIC")
+    if not topic:
+        return "no channel"
+    message = title if count == 1 else f"{title}\nand {count - 1} more on the board"
+    payload = {"topic": topic, "title": "Scout needs you", "message": message, "priority": 4, "click": link,
+               "delay": str(int(deliver_at.timestamp()))}
+    return "sent" if _post(payload, "Needs-you push") else "failed"
 
 
 def notify_health_alerts(alerts):

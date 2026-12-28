@@ -1956,3 +1956,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** Roles found inside the 3 hours, or past the daily limit, wait in `alert_email_queue` and go out with the next email; dropped after 24h, on removal, or once a device is turned on.
 **Rework count:** 0.
 **Root cause of the gap:** the card gained the limit after the sender was built, and the build was not rechecked against the card before merging.
+
+### 2026-12-28 — SC-93: one phone push for urgent "Needs you" items
+**What shipped.** `scripts/push_needs.py` (dry run unless `--send`), `notify_needs_you` on the health channel, held until 7 AM Central, at most one a night.
+**Rework count:** 0.
+**Not verified:** a real push on the phone, and ntfy holding a message overnight.
