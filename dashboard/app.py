@@ -190,7 +190,7 @@ register_resume(app, require_login)
 register_waitlist(app)
 register_prep(app, require_login)
 register_applications(app, require_login)
-register_admin(app, SESSION_COOKIE)
+register_admin(app, SESSION_COOKIE, lambda token: sign_in_link(token), IS_PROD)   # sign_in_link is defined below
 
 
 def humanize_posted_at(dt):

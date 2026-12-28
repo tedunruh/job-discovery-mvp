@@ -1130,6 +1130,37 @@ def get_user_plan(conn, user_id):
     return (row[0] if row and row[0] else DEFAULT_PLAN)
 
 
+def list_waiting_requests(conn):
+    """SC-87b: requests to join that nobody has decided on, oldest first."""
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("SELECT id, email, created_at FROM access_requests WHERE status = 'waiting' ORDER BY created_at, id")
+        return cur.fetchall()
+
+
+def claim_waiting_request(conn, request_id):
+    """The address on a request that is still waiting, with its row locked until the caller commits or rolls back (so a
+    double press decides it once). None if there is no such request or it has been decided."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT email FROM access_requests WHERE id = %s AND status = 'waiting' FOR UPDATE", (request_id,))
+        row = cur.fetchone()
+    return row[0] if row else None
+
+
+def decide_request(conn, request_id, status):
+    """Mark a request 'approved' or 'declined'. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE access_requests SET status = %s, decided_at = now() WHERE id = %s AND status = 'waiting'",
+                    (status, request_id))
+
+
+def get_alert_topic(conn, user_id):
+    """This account's private alert channel name, or None if there is no such account."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT ntfy_topic FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+    return row[0] if row else None
+
+
 def list_invites(conn):
     """Every account: id, email, created_at, revoked_at and when they last signed in (None if never)."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

@@ -1,0 +1,14 @@
+Your spot on Scout is ready.
+
+Thank you for waiting. This link signs you in:
+
+{{ link }}
+
+The link works once and expires in {{ hours }} hours. If it has expired, go to scoutmypath.com and enter this email. I'll send a fresh one.
+
+What happens next
+Upload your resume and I'll set up a search around your experience. Then I watch the job boards and tell you when something fits.
+
+Scout
+
+You're getting this because you asked to join Scout at scoutmypath.com. If that wasn't you, ignore this email. Nothing happens unless the link is used.

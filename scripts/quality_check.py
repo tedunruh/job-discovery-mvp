@@ -47,6 +47,7 @@ from db.db import create_session, get_conn  # noqa: E402
 BASELINE_PATH = os.path.join(ROOT, "scripts", "quality_baseline.json")
 TEST_EMAIL = "quality-check@example.invalid"
 TEST_EMAIL_SETUP = "quality-check-setup@example.invalid"  # never onboarded: sees the profile setup view
+REQUEST_EMAIL = "quality-check-request@example.com"
 # Narrowest supported phone is 360 (small Android). 320 (iPhone SE 1st gen) was dropped
 # deliberately: the three toolbar items can't fit one line in its 288px of content.
 VIEWPORTS = [(360, 740), (390, 844), (768, 1024), (800, 600), (1280, 800), (1440, 900)]
@@ -141,6 +142,18 @@ def set_owner(user_id, on):
     conn.close()
 
 
+def set_request(on):
+    """SC-87b: a throwaway request to join, so the Requests tab has a row to check; removed afterwards."""
+    conn = get_conn()
+    with conn.cursor() as cur:
+        if on:
+            cur.execute("INSERT INTO access_requests (email) VALUES (%s) ON CONFLICT (email) DO NOTHING", (REQUEST_EMAIL,))
+        else:
+            cur.execute("DELETE FROM access_requests WHERE email = %s", (REQUEST_EMAIL,))
+    conn.commit()
+    conn.close()
+
+
 def check_admin(browser, base, token, user_id, other_id):
     """SC-87a: the owner's People page at every size, its confirm step, and that a non-owner gets a 404."""
     ctx = browser.new_context()
@@ -155,19 +168,23 @@ def check_admin(browser, base, token, user_id, other_id):
     check(doubled.status == 404, "a doubled slash under /admin is not found for a non-owner", f"status {doubled.status}")
     ctx.close()
     set_owner(user_id, True)
+    set_request(True)
     try:
         for (w, h) in VIEWPORTS:
             mobile = w < MOBILE_MAX_WIDTH
             ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
             ctx.add_cookies([{"name": "scout_session", "value": token, "url": base}])
             page = ctx.new_page()
-            for path in ("/admin", f"/admin?confirm={other_id}"):
+            for path in ("/admin", "/admin?tab=people", f"/admin?confirm={other_id}"):
                 response = page.goto(base + path, wait_until="load")
                 check(response.status == 200, f"owner opens {path}  [@{w}]", f"status {response.status}")
                 check_page_basics(page, path, w)
                 if w == VIEWPORTS[-1][0]:
                     check_typefaces(page, path)
                     check_control_heights(page)
+            page.goto(base + "/admin", wait_until="load")
+            check(page.locator("form[action$='/approve'] button").count() >= 1, f"/admin shows a request with Approve  [@{w}]")
+            page.goto(base + "/admin?tab=people", wait_until="load")
             people = page.evaluate("document.querySelectorAll('.fg-list-row').length")
             check(people >= 2, f"/admin lists the accounts  [@{w}]", f"{people} rows")
             page.goto(base + "/", wait_until="load")
@@ -175,6 +192,7 @@ def check_admin(browser, base, token, user_id, other_id):
             ctx.close()
     finally:
         set_owner(user_id, False)
+        set_request(False)
 
 
 def find_chromium():
