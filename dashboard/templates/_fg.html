@@ -64,6 +64,12 @@
 
 {#- Dialog over the page (SC-91). The body is the call block. Open it with any button carrying data-dialog-open="id"
     (field-guide/js/dialog.js); the close button and Escape close it. `static` draws it in place, for the gallery. -#}
+{% macro subsection(id, title) -%}
+<div class="fg-subsection" role="group" aria-labelledby="{{ id }}"{{ kwargs|xmlattr }}>
+  <div class="fg-subsection-head"><h4 class="fg-list-title" id="{{ id }}">{{ title }}</h4>{% if varargs %}{{ varargs[0] }}{% endif %}</div>
+  {{ caller() }}
+</div>
+{%- endmacro %}
 {% macro dialog(id, title, close_label, static=False) -%}
 <dialog class="fg-dialog" id="{{ id }}" aria-labelledby="{{ id }}-heading"{% if static %} open data-fg-static{% endif %}>
   <div class="fg-dialog-head">

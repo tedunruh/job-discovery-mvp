@@ -165,6 +165,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-87 follow-up merged (12/27, PR #61).** The `is_owner` column is on Neon and set on Ted's account.
 - **SC-87b and SC-86 (12/27):** `/admin` opens on a Requests tab. Approve makes the account and sends the welcome email with a 24-hour sign-in link; if the email cannot
   be sent, nothing is saved. Decline sends nothing. Still to do (Ted): a DMARC TXT record, and check where a real welcome email lands at two email providers.
+- **SC-94 (12/28):** job alerts inside Scout by web push (`webpush.py`, `scheduler/web_alerts.py`, `dashboard/alerts.py`); email backup off until `ALERT_EMAILS=1`; testers leave ntfy with `scripts/switch_to_web_push.py`.
 - **SC-100 (12/27):** every run saves requests and refusals per site (table `ats_run_requests`); `python scripts/site_requests.py 24` prints them.
 - **SC-91 (12/27):** the header's Sign out is now Settings: email, Sign out, Sign out everywhere, and a Plan section that says Free. Nothing can be bought.
 

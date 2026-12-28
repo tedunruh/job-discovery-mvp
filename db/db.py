@@ -831,7 +831,8 @@ def get_all_users(conn):
     (role_categories.matches_profile) and Work type before being notified.
     work_types: None = never chose (default applies), [] = Any. Removed people (SC-84) are left out."""
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute("SELECT id, ntfy_topic, work_types FROM users WHERE revoked_at IS NULL ORDER BY id")
+        cur.execute("SELECT id, email, CASE WHEN ntfy_off THEN NULL ELSE ntfy_topic END AS ntfy_topic, work_types "
+                    "FROM users WHERE revoked_at IS NULL ORDER BY id")
         return cur.fetchall()
 
 
@@ -1431,6 +1432,81 @@ def get_requests_by_site(conn, hours):
     return runs, without, rows
 
 
+# --- web push (SC-94) ---------------------------------------------------------
+PUSH_DEVICES_PER_PERSON = 10
+
+
+def save_push_subscription(conn, user_id, endpoint, p256dh, auth, device):
+    """Turn alerts on for one browser. The same browser signed in as someone else moves to them. A person keeps their
+    newest PUSH_DEVICES_PER_PERSON devices. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("""INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, device) VALUES (%s, %s, %s, %s, %s)
+                       ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
+                           device = EXCLUDED.device, user_id = EXCLUDED.user_id,
+                           created_at = CASE WHEN push_subscriptions.user_id = EXCLUDED.user_id
+                                             THEN push_subscriptions.created_at ELSE now() END""",
+                    (user_id, endpoint, p256dh, auth, device))
+        cur.execute("""DELETE FROM push_subscriptions WHERE user_id = %s AND id NOT IN (
+                           SELECT id FROM push_subscriptions WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT %s)""",
+                    (user_id, user_id, PUSH_DEVICES_PER_PERSON))
+
+
+def get_push_subscriptions(conn, user_id):
+    with conn.cursor() as cur:
+        cur.execute("""SELECT id, endpoint, p256dh, auth, device, created_at FROM push_subscriptions
+                       WHERE user_id = %s ORDER BY created_at DESC, id DESC""", (user_id,))
+        names = ("id", "endpoint", "p256dh", "auth", "device", "created_at")
+        return [dict(zip(names, row)) for row in cur.fetchall()]
+
+
+def delete_push_subscription(conn, user_id, subscription_id):
+    """Turn one of this person's own devices off. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM push_subscriptions WHERE id = %s AND user_id = %s", (subscription_id, user_id))
+
+
+def delete_push_endpoint(conn, endpoint):
+    """The push service says this subscription no longer exists. Caller commits."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM push_subscriptions WHERE endpoint = %s", (endpoint,))
+
+
+def get_push_subscriptions_by_user(conn):
+    """{user_id: [subscription]} for everyone whose access has not been removed."""
+    with conn.cursor() as cur:
+        cur.execute("""SELECT s.user_id, s.endpoint, s.p256dh, s.auth FROM push_subscriptions s
+                       JOIN users u ON u.id = s.user_id WHERE u.revoked_at IS NULL ORDER BY s.user_id, s.id""")
+        out = {}
+        for user_id, endpoint, p256dh, auth in cur.fetchall():
+            out.setdefault(user_id, []).append({"endpoint": endpoint, "p256dh": p256dh, "auth": auth})
+        return out
+
+
+def count_alert_emails_today(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM alert_emails WHERE sent_at > now() - interval '24 hours'")
+        return cur.fetchone()[0]
+
+
+def record_alert_email(conn, user_id):
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO alert_emails (user_id) VALUES (%s)", (user_id,))
+
+
+def get_testers_for_switch(conn):
+    """SC-94: every active account except the owner's, with its ntfy channel and how many devices have alerts on."""
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("""SELECT u.id, u.ntfy_topic, u.ntfy_off,
+                              (SELECT count(*) FROM push_subscriptions s WHERE s.user_id = u.id) AS devices
+                       FROM users u WHERE u.revoked_at IS NULL AND NOT u.is_owner ORDER BY u.id""")
+        return cur.fetchall()
+
+
+def set_ntfy_off(conn, user_ids, off):
+    with conn.cursor() as cur:
+        cur.execute("UPDATE users SET ntfy_off = %s WHERE id = ANY(%s) AND NOT is_owner", (off, list(user_ids)))
+
+
 # --- company directory (SC-45b) ---------------------------------------------------
 
 def add_company_if_absent(conn, name, ats_type, ats_identifier):
@@ -1875,7 +1951,7 @@ def get_checkin_candidates(conn):
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute(
             """
-            SELECT up.user_id, up.posting_id, u.ntfy_topic, u.checkin_pushed_on, c.name AS company_name, p.title,
+            SELECT up.user_id, up.posting_id, CASE WHEN u.ntfy_off THEN NULL ELSE u.ntfy_topic END AS ntfy_topic, u.checkin_pushed_on, c.name AS company_name, p.title,
                    COALESCE(up.stage, 'waiting') AS stage, p.status AS posting_status,
                    up.heard_at, up.heard_not_yet_at, up.close_not_yet_at, up.checkin_pushes,
                    (SELECT max(e.created_at) FROM user_events e
@@ -1885,7 +1961,8 @@ def get_checkin_candidates(conn):
             JOIN postings p ON p.id = up.posting_id
             JOIN companies c ON c.id = p.company_id
             WHERE up.applied AND COALESCE(up.stage, 'waiting') = 'waiting' AND p.status = 'open'
-              AND u.ntfy_topic IS NOT NULL AND u.revoked_at IS NULL AND up.checkin_pushes < 3
+              AND u.revoked_at IS NULL AND up.checkin_pushes < 3
+              AND (NOT u.ntfy_off OR EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id))
             ORDER BY up.user_id, up.posting_id
             """
         )

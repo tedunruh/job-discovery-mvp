@@ -61,6 +61,7 @@ from dashboard.requirements import queue as queue_reads
 from dashboard.return_ask import choose_asks
 from dashboard.skill_filter import apply_skill_cutoff
 from checkins import question as checkin_question
+from dashboard.alerts import register_alerts
 from dashboard.admin import is_admin_path, register as register_admin
 from dashboard.applications import register as register_applications
 from dashboard.prep import register as register_prep
@@ -192,6 +193,7 @@ register_resume(app, require_login)
 register_waitlist(app)
 register_prep(app, require_login)
 register_applications(app, require_login)
+register_alerts(app, require_login)
 register_admin(app, SESSION_COOKIE, lambda token: sign_in_link(token), IS_PROD)   # sign_in_link is defined below
 
 
@@ -747,8 +749,17 @@ def open_from_alert(token):
             user_id, posting_id, _ = target
             log_event(conn, user_id, "opened_alert", posting_id)
             conn.commit()
+        # SC-94: a tap on a web push or an alert email opens the job inside Scout, for its own signed-in person.
+        inside = False
+        session_token = request.cookies.get(SESSION_COOKIE)
+        if target and request.args.get("open") and session_token:
+            signed_in, _ = get_session_user(conn, session_token)
+            conn.commit()
+            inside = signed_in == target[0]
     finally:
         conn.close()
+    if inside:
+        return redirect(url_for("index", job=target[1]))
     return redirect(target[2]) if target and target[2] else redirect(url_for("index"))
 
 

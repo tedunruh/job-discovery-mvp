@@ -50,6 +50,7 @@ from scheduler.crash_alerts import crash_message, previous_streak, recovered_mes
 from scheduler.describe import DescriptionStep, build_gate, extra_workday_queries
 from scheduler.heartbeat import ping_failure, ping_success
 from scheduler.notify import alert_link, notify_health_alerts, notify_new_postings, tracking_allowed
+from scheduler.web_alerts import WebAlerts
 from scheduler.quota_warning import check as check_neon_quota
 
 # The schedule is every ~15 min (external cron); a gap past this means runs
@@ -378,7 +379,7 @@ def select_greenhouse(boards, now):
     return [c for _, c in due[:GREENHOUSE_TAIL_CAP]]
 
 
-def _deliver(new_postings_by_user, health_alerts):
+def _deliver(new_postings_by_user, health_alerts, web=None):
     """Send the alerts collected so far, then clear them. Called after the core companies and
     again after the discovered boards: alerts are marked as sent in the database as they are
     created, so they must go out before anything slow or fallible runs - otherwise a crash in
@@ -388,9 +389,11 @@ def _deliver(new_postings_by_user, health_alerts):
     n_users = len(new_postings_by_user)
     print(f"{sum(len(b['postings']) for b in new_postings_by_user.values())} alert(s) for {n_users} user(s) — sending notifications")
     failures = 0
-    for bucket in list(new_postings_by_user.values()):
+    for user_id, bucket in list(new_postings_by_user.items()):
         if not notify_new_postings(bucket["postings"], bucket["ntfy_topic"]):
             failures += 1
+        if web is not None:  # SC-94: their own devices, or the end-of-run email; ntfy above is unchanged
+            web.new_jobs(user_id, bucket["postings"])
     new_postings_by_user.clear()
     if failures:
         health_alerts.append(
@@ -424,6 +427,7 @@ def _run(health_alerts):
     conn = get_conn()
     new_postings_by_user = {}  # user_id -> {"ntfy_topic": str, "postings": [...]}
     run_id, paused, counts_saved = None, set(), False
+    web = WebAlerts()
     try:
         run_id, gap_minutes = start_scheduler_run(conn)
         conn.commit()
@@ -440,6 +444,7 @@ def _run(health_alerts):
         all_user_keywords = get_all_user_keywords(conn)
         all_user_profiles = get_all_user_profiles(conn)
         all_users = get_all_users(conn)
+        web = WebAlerts.load(conn, all_users)
         _describer = DescriptionStep(
             build_gate(all_users, all_user_profiles, all_user_categories, all_user_keywords),
             settings_loaded_at=settings_loaded_at,
@@ -474,11 +479,14 @@ def _run(health_alerts):
                     user["id"], {"ntfy_topic": user["ntfy_topic"], "postings": []}
                 )
                 mark_notified(conn, user["id"], posting_id)
-                alert = {"company": company["name"], "title": posting["title"], "url": posting["url"]}
-                if tracking_allowed():
+                alert = {"company": company["name"], "title": posting["title"], "url": posting["url"],
+                         "location": posting.get("location"), "pay": posting.get("pay")}
+                if tracking_allowed() or web.wants(user["id"]):
                     token = ensure_alert_token(conn, user["id"], posting_id)  # None if it can't be made: direct link
                     if token:
-                        alert["open_url"] = alert_link(token)
+                        alert["token"] = token
+                        if tracking_allowed():
+                            alert["open_url"] = alert_link(token)
                 bucket["postings"].append(alert)
 
         # ---- core companies: every role stored, full fetch -------------------------------
@@ -562,8 +570,8 @@ def _run(health_alerts):
             conn.commit()
         print(f"core: {len(core)} companies in {time.time() - t_core:.0f}s")
         conn.commit()
-        _deliver(new_postings_by_user, health_alerts)  # before the slow part, not after it
-        send_checkins(conn, all_user_profiles, health_alerts)  # SC-73: at most one a day per person, after 9 AM Central
+        _deliver(new_postings_by_user, health_alerts, web)  # before the slow part, not after it
+        send_checkins(conn, all_user_profiles, health_alerts, web=web)  # SC-73: at most one a day per person, after 9 AM Central
         for company, roles in describe_later:  # requests, so after the alerts: never delays them
             conn = _describer.store(conn, company, roles)
             conn.commit()
@@ -610,12 +618,14 @@ def _run(health_alerts):
                 conn = _save_request_counts(ensure_conn(conn), run_id, paused)
             except Exception:  # noqa: BLE001
                 pass
+        web.finish(health_alerts)  # emails already owed for alerts marked as sent
         raise
     finally:
         _describer = None
         conn.close()
 
-    _deliver(new_postings_by_user, health_alerts)  # alerts found by the discovered-board scan
+    _deliver(new_postings_by_user, health_alerts, web)  # alerts found by the discovered-board scan
+    web.finish(health_alerts)
 
 
 def _drop_old_descriptions(conn):

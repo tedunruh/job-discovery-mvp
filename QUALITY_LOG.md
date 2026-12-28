@@ -1938,3 +1938,10 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Rework count:** 1. SC-91 first shipped without a side-by-side comparison with the design frames.
 **Root cause:** the screen checks compare against the last build, not against the design, so a wrong first build passes. Compare sizes and spacing with the frame before the first pull request.
 **Verification:** `quality_check.py` 840/840; screenshots at 1280 and 390 wide.
+
+### 2026-12-28 — SC-94: job alerts inside Scout (web push)
+**What shipped.** Scout can be added to a Home Screen; Settings turns alerts on per device (all the SC-95 states) and sends a test; new jobs and check-ins go by web push; an email backup, built and switched off; a script to move testers off ntfy.
+**Rework count:** 2. A new component reused the name `.fg-steps` and inherited the old component's layout; the first key check accepted any text as a private key.
+**Root cause:** no check for a class name already taken (added to `quality_check.py`); base64 decoding ignores bad characters unless the result is checked.
+**Verification:** unit tests; on a Neon branch a full collector run with one made-up job sent one push to the person with a device, one email to the person without, nothing real; the browser states driven with a stand-in push service; a tap opens the job's panel.
+**Not verified:** a real push to a real phone, watch or browser (needs the live key); a real email.

@@ -19,7 +19,7 @@
       <p style="margin:0 0 20px; font-size:14px; line-height:1.5; color:#5f5e5a;">The link works once and expires in {{ hours }} hours. If it has expired, go to scoutmypath.com and enter this email. I'll send a fresh one.</p>
       <div style="border-top:1px solid #e2e0db; padding-top:20px; margin:0 0 20px;">
         <h2 style="margin:0 0 8px; font-size:16px; font-weight:600; color:#292824;">What happens next</h2>
-        <p style="margin:0; font-size:16px; line-height:1.55; color:#292824;">Upload your resume and I'll set up a search around your experience. Then I watch the job boards and tell you when something fits.</p>
+        <p style="margin:0; font-size:16px; line-height:1.55; color:#292824;">Upload your resume and I'll set up a search around your experience. Then I watch the job boards and tell you when something fits.{% if push_ready is defined and push_ready() %} To hear from me on your phone, turn on alerts in Settings.{% endif %}</p>
       </div>
       <p style="margin:0; font-size:14px; line-height:1.5; color:#5f5e5a;">Button not working? Paste this into your browser:<br><span style="color:#355447; word-break:break-all;">{{ link }}</span></p>
     </div>

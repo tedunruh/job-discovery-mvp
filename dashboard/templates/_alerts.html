@@ -1,0 +1,48 @@
+{#- SC-94: job alerts inside Account (design SC-95). alerts.js shows one [data-view]; `show` draws one for the gallery. -#}
+{% import "_fg.html" as fg %}
+{% macro job_alerts(uid, show=None, word="", paused=True, devices=(), email="") -%}
+{%- set status -%}
+<span class="fg-status fg-status--compact{% if paused %} fg-status--paused{% endif %}" data-alerts-status><span class="fg-status-text"><span class="fg-status-dot" aria-hidden="true"></span><span class="fg-status-detail" data-alerts-word>{{ word }}</span></span></span>
+{%- endset -%}
+{%- call fg.subsection(uid, "Job alerts", status, **({} if show else {"data-alerts": "", "hidden": ""})) %}
+  <div data-view="off"{% if show != "off" %} hidden{% endif %}>
+    <p>Turn on alerts and I'll tell you on this device when I find a role that fits, or when it's time to check on an application.</p>
+    <div class="fg-row"><button class="fg-button fg-button--primary" type="button" data-alerts-turn-on>Turn on alerts</button></div>
+  </div>
+  <div data-view="safari"{% if show != "safari" %} hidden{% endif %}>
+    <p>On iPhone, alerts work once Scout is on your Home Screen. It takes three taps:</p>
+    <ol class="fg-howto">
+      <li>Tap Share <svg width="18" height="20" viewBox="0 0 18 20" fill="none" role="img" aria-label="(the square with an arrow pointing up)"><path d="M9 1.5v11M5.5 5 9 1.5 12.5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 8H3.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> at the bottom of Safari.</li>
+      <li>Choose Add to Home Screen, then Add.</li>
+      <li>Open Scout from your Home Screen, then come back here and turn on alerts.</li>
+    </ol>
+  </div>
+  <div data-view="asking"{% if show != "asking" %} hidden{% endif %}>
+    <p>Your browser is asking if Scout can send notifications. Choose Allow.</p>
+    <div class="fg-row"><button class="fg-button fg-button--primary" type="button" aria-busy="true" aria-disabled="true"><span class="fg-spinner" aria-hidden="true"></span>Waiting for your answer</button></div>
+  </div>
+  <div data-view="on"{% if show != "on" %} hidden{% endif %}>
+    <p class="fg-message fg-message--success" role="status" data-alerts-just-on hidden>Alerts are on for this device.</p>
+    <ul class="fg-list" aria-label="Devices with alerts on" data-alerts-devices>
+      {%- for d in devices %}
+      <li class="fg-list-row"><span><p class="fg-list-title">{{ d.name }}</p><p class="fg-list-meta">On since {{ d.since }}</p></span><button class="fg-button fg-button--ghost" type="button">Turn off<span class="fg-visually-hidden"> for {{ d.name }}</span></button></li>
+      {%- endfor %}
+    </ul>
+    <div class="fg-row">
+      <button class="fg-button fg-button--primary" type="button" data-alerts-turn-on data-alerts-here hidden>Turn on alerts here</button>
+      <button class="fg-button fg-button--secondary" type="button" data-alerts-test>Send a test alert</button>
+    </div>
+    <p class="fg-card-help" role="status" data-alerts-tested hidden></p>
+  </div>
+  <div data-view="blocked"{% if show != "blocked" %} hidden{% endif %}>
+    <p class="fg-message fg-message--attention">Notifications from Scout are blocked in this browser.</p>
+    <p>To change that, open this browser's site settings for scoutmypath.com, allow notifications, then come back and turn on alerts.</p>
+    <div class="fg-row"><button class="fg-button fg-button--secondary" type="button" data-alerts-turn-on>Try again</button></div>
+  </div>
+  <div data-view="unsupported"{% if show != "unsupported" %} hidden{% endif %}>
+    <p>This browser can't show alerts from Scout. To get them on your phone, sign in to scoutmypath.com there.</p>
+  </div>
+  <p class="fg-card-help" data-alerts-email{% if not email %} hidden{% endif %}>{{ email }}</p>
+  <p class="fg-message fg-message--attention" role="alert" data-alerts-error hidden></p>
+{%- endcall %}
+{%- endmacro %}
