@@ -2010,3 +2010,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **Root cause:** Neon closes a connection that sits inside a transaction for 5 minutes. The core fetch used to take seconds, so an open transaction was harmless; Workday's slow pace and retries stretched it past 5 minutes. 5 Workday runs on 12/28 crashed this way, before saving their results or their pause. When a step gets slower, check what is held open while it waits.
 **Verified:** the new test fails without the fix with the same error; on a throwaway Neon branch (idle limit shortened to 15 s) the old code crashed and the new code finished; all unit tests; `quality_check.py` 841/841.
 **Not verified:** a real slow Workday run on Render after the merge.
+
+### 2026-12-28 — SC-110: the site showed Render's "waking up" page during the day
+**What shipped.** The Workday job on Render also visits the site: at the start, every 5 minutes while running, and at least 2 minutes after the start.
+**Rework count:** 0.
+**Root cause:** the only wake-up visits came from GitHub's schedule, which skips runs; the site fell asleep about 15 times on 12/28 between 6 AM and midnight. Nothing checked that the visits were actually close enough together.

@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -54,6 +55,7 @@ from scheduler.describe import DescriptionStep, build_gate, extra_workday_querie
 from scheduler.heartbeat import ping_failure, ping_success
 from scheduler.notify import alert_link, notify_health_alerts, notify_new_postings, tracking_allowed
 from scheduler.web_alerts import WebAlerts
+from scheduler import keep_awake
 from scheduler.quota_warning import check as check_neon_quota
 
 # The schedule is every ~15 min (external cron); a gap past this means runs
@@ -256,24 +258,25 @@ def _note_rate_limit(ats, error):
 def run():
     health_alerts = []
     side = _side_job()
-    try:
-        if not side:
-            health_alerts.extend(check_neon_quota())  # SC-65: warns before the plan runs out
-        _run(health_alerts)
-    except Exception as e:
-        if side:  # SC-106: its own log shows the crash, and the main run says so if it stops finishing
+    with keep_awake.while_running() if side else nullcontext():  # SC-110: this job also keeps the website awake
+        try:
+            if not side:
+                health_alerts.extend(check_neon_quota())  # SC-65: warns before the plan runs out
+            _run(health_alerts)
+        except Exception as e:
+            if side:  # SC-106: its own log shows the crash, and the main run says so if it stops finishing
+                raise
+            # Anything that escapes (DB down, a bug) used to surface only in the
+            # GitHub Actions log. Push it to the health channel, then re-raise so
+            # the workflow still fails visibly. SC-65: only the first crash of a streak (and a reminder every couple of
+            # hours) is pushed; the rest stay quiet, and the error text carries no database address.
+            streak = previous_streak()
+            if should_alert_crash(streak):
+                notify_health_alerts(health_alerts + [crash_message(e, streak)])
+            else:
+                print(f"Crash alert skipped: {streak.crashed + 1} crashed runs in a row, already alerted.")
+            ping_failure()
             raise
-        # Anything that escapes (DB down, a bug) used to surface only in the
-        # GitHub Actions log. Push it to the health channel, then re-raise so
-        # the workflow still fails visibly. SC-65: only the first crash of a streak (and a reminder every couple of
-        # hours) is pushed; the rest stay quiet, and the error text carries no database address.
-        streak = previous_streak()
-        if should_alert_crash(streak):
-            notify_health_alerts(health_alerts + [crash_message(e, streak)])
-        else:
-            print(f"Crash alert skipped: {streak.crashed + 1} crashed runs in a row, already alerted.")
-        ping_failure()
-        raise
     if health_alerts:
         print(f"{len(health_alerts)} health alert(s) — sending")
         notify_health_alerts(health_alerts)
