@@ -125,6 +125,10 @@ class DroppedWhileFetching(unittest.TestCase):
             opened[-1].dead = True
             return None, RuntimeError("no answer")
 
+        def read_companies(conn):
+            conn.pending = True  # as psycopg2 does: a read opens a transaction
+            return [CORE]
+
         def with_use(result):
             def call(conn, *a, **k):
                 conn._use()
@@ -138,7 +142,7 @@ class DroppedWhileFetching(unittest.TestCase):
             "get_all_user_keywords": lambda c: {},
             "get_all_user_profiles": lambda c: {},
             "get_all_users": lambda c: [USER],
-            "get_companies_to_scan": lambda c: [CORE],
+            "get_companies_to_scan": read_companies,
             "_fetch_company": slow_fetch,
             "record_fetch_failure": with_use((False, 1)),
             "finish_scheduler_run": lambda c, *a: (c._use(), finished.append(True)),
