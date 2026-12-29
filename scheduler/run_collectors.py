@@ -578,8 +578,10 @@ def _run(health_alerts):
         # ---- core companies: every role stored, full fetch -------------------------------
         t_core = time.time()
         describe_later = []  # (company, its roles): descriptions are fetched after alerts have gone out
+        conn.commit()  # nothing pending while we wait on the network: a slow Workday run waits over 5 minutes here (SC-106)
         with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
             fetched = list(pool.map(_fetch_company, core))
+        conn = ensure_conn(conn)
 
         for company, (postings, error) in zip(core, fetched):
             company_id = company["id"]

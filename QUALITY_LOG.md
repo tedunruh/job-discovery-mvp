@@ -2003,3 +2003,10 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** Ashby, Lever, Workable and Rippling cold boards are due after 4 hours unchecked, longest first, at most a sixteenth of a site's per run. Hot, Greenhouse and Workday picking are unchanged.
 **Rework count:** 0. **Changed from the card:** it asked for hot boards to be due after 2 hours; measured first, they are read about every 12 minutes, so that would have slowed them tenfold.
 **Root cause being fixed:** boards were picked by the clock's quarter hour, so a run that never started skipped its slice for 4 more hours (20 of 96 quarter hours had no run on 12/28).
+
+### 2026-12-28 — SC-106: the Workday job crashed when its first boards were slow
+**What shipped.** The scan saves its database work before it asks the first (core) boards, and reconnects afterwards if the connection was dropped. The discovered-board scan already did both.
+**Rework count:** 1 (a fault in the SC-106 job, found by the night run).
+**Root cause:** Neon closes a connection that sits inside a transaction for 5 minutes. The core fetch used to take seconds, so an open transaction was harmless; Workday's slow pace and retries stretched it past 5 minutes. 5 Workday runs on 12/28 crashed this way, before saving their results or their pause. When a step gets slower, check what is held open while it waits.
+**Verified:** the new test fails without the fix with the same error; on a throwaway Neon branch (idle limit shortened to 15 s) the old code crashed and the new code finished; all unit tests; `quality_check.py` 841/841.
+**Not verified:** a real slow Workday run on Render after the merge.

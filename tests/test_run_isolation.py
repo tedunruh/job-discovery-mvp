@@ -3,6 +3,8 @@ and must not fail the run."""
 import unittest
 from unittest import mock
 
+import psycopg2
+
 from scheduler import run_collectors as rc
 
 
@@ -86,6 +88,80 @@ class RunIsolation(unittest.TestCase):
     def test_alert_is_not_delivered_twice(self):
         sent, _, _ = self.run_it(tail_raises=False)
         self.assertEqual(len(sent), 1)
+
+
+class IdleConn(Conn):
+    """A connection the database can drop: every use after that fails, as psycopg2 does."""
+    def __init__(self):
+        self.dead, self.pending = False, True
+
+    def _use(self):
+        if self.dead:
+            raise psycopg2.OperationalError("SSL connection has been closed unexpectedly")
+
+    def commit(self):
+        self._use()
+        self.pending = False
+
+    def rollback(self): self._use()
+
+    def cursor(self):
+        self._use()
+        return super().cursor()
+
+
+class DroppedWhileFetching(unittest.TestCase):
+    """SC-106: the first boards can take over 5 minutes, and the database drops a connection left waiting that long."""
+
+    def test_a_connection_dropped_during_the_core_fetch_does_not_crash_the_run(self):
+        opened, pending_while_waiting, finished = [], [], []
+
+        def connect():
+            opened.append(IdleConn())
+            return opened[-1]
+
+        def slow_fetch(company):
+            pending_while_waiting.append(opened[-1].pending)
+            opened[-1].dead = True
+            return None, RuntimeError("no answer")
+
+        def read_companies(conn):
+            conn.pending = True  # as psycopg2 does: a read opens a transaction
+            return [CORE]
+
+        def with_use(result):
+            def call(conn, *a, **k):
+                conn._use()
+                return result
+            return call
+
+        patches = {
+            "get_conn": connect,
+            "start_scheduler_run": lambda c, only=None: (1, None),
+            "get_all_user_role_categories": lambda c: {},
+            "get_all_user_keywords": lambda c: {},
+            "get_all_user_profiles": lambda c: {},
+            "get_all_users": lambda c: [USER],
+            "get_companies_to_scan": read_companies,
+            "_fetch_company": slow_fetch,
+            "record_fetch_failure": with_use((False, 1)),
+            "finish_scheduler_run": lambda c, *a: (c._use(), finished.append(True)),
+            "notify_health_alerts": lambda a: True,
+            "ping_success": lambda: None,
+            "ping_failure": lambda: None,
+        }
+        started = [mock.patch.object(rc, k, v) for k, v in patches.items()]
+        started.append(mock.patch("db.db.get_conn", connect))  # what ensure_conn opens
+        for p in started:
+            p.start()
+        try:
+            rc.run()
+        finally:
+            for p in started:
+                p.stop()
+        self.assertEqual(finished, [True])
+        self.assertEqual(pending_while_waiting, [False], "a transaction was left open during the wait")
+        self.assertEqual(len(opened), 2)
 
 
 if __name__ == "__main__":

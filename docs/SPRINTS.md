@@ -176,6 +176,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-100 (12/27):** every run saves requests and refusals per site (table `ats_run_requests`); `python scripts/site_requests.py 24` prints them.
 - **SC-91 (12/27):** the header's Sign out is now Settings: email, Sign out, Sign out everywhere, and a Plan section that says Free. Nothing can be bought.
 
+- **SC-106 crash fix (overnight 12/28, PR open, Ted merges):** the Workday job died when its first boards took over 5 minutes, because the database dropped the waiting connection. No database step needed.
 - **SC-108 (12/28):** cold boards are picked by time since last check, so a skipped run no longer leaves them unread for hours. Hot boards stay every run.
 
 ### Sprint 6 retrospective (12/28)
