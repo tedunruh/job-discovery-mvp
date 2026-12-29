@@ -3,7 +3,7 @@ gets a sign-in link; anyone else gets the same page and no link. Until the admin
 and removes people; the admin view will call the same functions in db/db.py.
 
     python scripts/invite.py list              # every account: when added, last sign-in, removed or not
-    python scripts/invite.py add <email>       # give an address access (prints its new alert topic, once)
+    python scripts/invite.py add <email>       # give an address access
     python scripts/invite.py remove <email>    # take access away: no links, sessions ended, no alerts; data kept
     python scripts/invite.py restore <email>   # give a removed address its access back, data intact
 
@@ -47,11 +47,8 @@ def main(argv=None):
             outcome, user_id = invite_user(conn, args.email)
             conn.commit()
             if outcome == "added":
-                with conn.cursor() as cur:
-                    cur.execute("SELECT ntfy_topic FROM users WHERE id = %s", (user_id,))
-                    topic = cur.fetchone()[0]
                 print(f"Invited (user {user_id}). They can ask for a sign-in link now.")
-                print(f"Their alert topic, to send them privately: {topic}")
+                print("For alerts, they turn them on in Settings after signing in.")
             elif outcome == "exists":
                 print(f"Already invited (user {user_id}). Nothing changed.")
             else:

@@ -42,6 +42,11 @@ def checkin_link(token, grouped):
     return f"{DASHBOARD_URL}/a/{token}/checkin" + ("?all=1" if grouped else "")
 
 
+def health_topic():
+    """The owner's channel name. A pasted "ntfy.sh/name" address works too: sent as it is, ntfy refuses it."""
+    return os.environ.get("NTFY_HEALTH_TOPIC", "").strip().rstrip("/").rsplit("/", 1)[-1]
+
+
 def _post(payload, label):
     """POST to ntfy. Returns True on success; False (and prints) on any network
     error or non-2xx response - callers use this to raise a health alert rather
@@ -127,7 +132,7 @@ def next_seven_am(now=None):
 def notify_needs_you(title, count, link, deliver_at):
     """One push about open "Needs you" items, on the owner's health channel, held by ntfy until deliver_at (SC-93).
     Returns "sent", "failed" or "no channel": unlike the health alerts, an unset channel is never counted as sent."""
-    topic = os.environ.get("NTFY_HEALTH_TOPIC")
+    topic = health_topic()
     if not topic:
         return "no channel"
     message = title if count == 1 else f"{title}\nand {count - 1} more on the board"
@@ -143,7 +148,7 @@ def notify_health_alerts(alerts):
 
     alerts: list of plain-text alert strings.
     """
-    topic = os.environ.get("NTFY_HEALTH_TOPIC")
+    topic = health_topic()
     if not topic or not alerts:
         return True
 

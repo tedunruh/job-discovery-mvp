@@ -743,23 +743,27 @@ def open_from_checkin(token):
 def open_from_alert(token):
     """A tap on a push notification (SC-55). The link is private to one person and one job, so no sign-in is needed
     (a phone often has no session): log that they opened it, then send them on to the job's own page. A link
-    preview that only asks for the headers (HEAD) is forwarded without counting. Unknown token: the dashboard."""
+    preview that only asks for the headers (HEAD) is forwarded without counting. Unknown token: the dashboard.
+    `all=1` (one push for several jobs) goes to Open roles, and the tap is counted without naming a job."""
     conn = get_conn()
     try:
         target = get_alert_target(conn, token)
+        several = bool(request.args.get("all"))
         if target and request.method != "HEAD":
             user_id, posting_id, _ = target
-            log_event(conn, user_id, "opened_alert", posting_id)
+            log_event(conn, user_id, "opened_alert", None if several else posting_id)
             conn.commit()
         # SC-94: a tap on a web push or an alert email opens the job inside Scout, for its own signed-in person.
         inside = False
         session_token = request.cookies.get(SESSION_COOKIE)
-        if target and request.args.get("open") and session_token:
+        if target and request.args.get("open") and session_token and not several:
             signed_in, _ = get_session_user(conn, session_token)
             conn.commit()
             inside = signed_in == target[0]
     finally:
         conn.close()
+    if several:
+        return redirect(url_for("index"))
     if inside:
         return redirect(url_for("index", job=target[1]))
     return redirect(target[2]) if target and target[2] else redirect(url_for("index"))

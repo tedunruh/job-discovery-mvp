@@ -1988,3 +1988,13 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** Each board is due every 20 hours instead of every 2; boards with a product or UX design role open are read first; a refused board keeps its place; a full read every third day.
 **Rework count:** 3 (pacing, schedule, then this).
 **Root cause:** the 2-hour schedule was set before measuring how many boards one run really gets through (about 6 of 40 planned). Measure throughput on one real run before promising a cadence.
+
+### 2026-12-28 — SC-94: several-jobs tap, endless retries, and who gets the email backup
+**What shipped.** The several-jobs push has a tracked link to Open roles. A device that refuses a check-in is tried once a day, not every run. The email backup now skips anyone still on ntfy, and new accounts start off ntfy.
+**Rework count:** 0.
+**Root cause:** the email backup was written as "no device means email", and nobody asked who already hears from us another way. Before switching a new channel on, list who it would reach today.
+
+### 2026-12-28 — Outage warnings were being refused
+**What shipped.** A health channel saved as "ntfy.sh/name" is now read as its name, in the collector and the failed-run step.
+**Rework count:** 1 (the phone instructions copied the address form too).
+**Root cause:** the channel was set by hand and never tested end to end; a warning that only fires when something breaks was failing silently. Send one test after changing any alert setting.
