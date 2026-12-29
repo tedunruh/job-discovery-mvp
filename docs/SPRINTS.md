@@ -179,6 +179,9 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-106 crash fix (overnight 12/28, PR open, Ted merges):** the Workday job died when its first boards took over 5 minutes, because the database dropped the waiting connection. No database step needed.
 - **SC-108 (12/28):** cold boards are picked by time since last check, so a skipped run no longer leaves them unread for hours. Hot boards stay every run.
 
+- **SC-110 (12/28):** the Render Workday job also visits the website, so the free plan should not put it to sleep between 6 AM and midnight. Check a full day of visits.
+- **SC-108 follow-up (12/28):** runs about 25 minutes apart left quiet boards waiting over 5 hours; a late run now takes a bigger share, at most double.
+
 ### Sprint 6 retrospective (12/28)
 **What got in the way**
 - Ted was pulled in far too often, and said so. Setup steps (keys, phone channels, live database lines, a Render job, the night-run Mac's power) sat inside engineering cards and interrupted the work one at a time.

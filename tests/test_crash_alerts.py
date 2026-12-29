@@ -202,7 +202,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(notify.call_args.args[0], ["Board X failed", "Collector run crashed: RuntimeError: boom"])
 
     def test_repeat_crash_is_quiet_but_still_pings_failure(self):
-        sent, failure, _ = self.run_with(ca.Streak(3, time.time() - 60), crash=True)
+        sent, failure, _ = self.run_with(ca.Streak(3, time.time()), crash=True)  # not a minute ago: that can be the last 2h slot
         self.assertEqual(sent, [])
         failure.assert_called_once()
 

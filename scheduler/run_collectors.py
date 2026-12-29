@@ -71,9 +71,11 @@ FETCH_WORKERS = 8
 # design role there is found within hours and the board turns hot. Picking by time since last check, not by a slot of
 # the clock, means a late or skipped run delays a board by a run instead of a whole cycle (SC-108).
 RUN_INTERVAL_SECONDS = 15 * 60
-COLD_SLICES = 16   # a run takes at most this share of a site's cold boards: 16 runs x 15 min = COLD_DUE_HOURS
+COLD_SLICES = 16   # an on-time run takes at most this share of a site's cold boards: 16 runs x 15 min = COLD_DUE_HOURS
 COLD_DUE_HOURS = 4
 COLD_EARLY_MINUTES = 10  # runs sit on a 15-minute grid
+# GitHub often starts a run late. A late run takes a bigger share, to make up the time, but never more than this many.
+COLD_CATCH_UP = 2
 TAIL_WORKERS = 12
 # Workday refuses often (GitHub's servers outright, Render's about four times in ten), too often to read every board every
 # 2 hours (SC-106). So each board is due about once a day, only while it is between 8 AM and 8 PM somewhere in the
@@ -410,7 +412,7 @@ def settle_cooloffs(conn, before, health_alerts):
     return paused
 
 
-def select_tail(companies, now=None):
+def select_tail(companies, now=None, gap_minutes=None):
     """Which discovered boards this run scans: every hot one (Workable's every other run), plus the cold ones that are
     due (select_cold, per site). Greenhouse and Workday pick their own: see select_greenhouse and select_workday."""
     now = time.time() if now is None else now
@@ -428,7 +430,7 @@ def select_tail(companies, now=None):
         elif c["tier"] == "cold":
             cold.setdefault(c["ats_type"], []).append(c)
     for boards in cold.values():
-        picked += select_cold(boards, now)
+        picked += select_cold(boards, now, gap_minutes)
     return picked
 
 
@@ -453,11 +455,14 @@ def select_greenhouse(boards, now):
     return _longest_overdue(boards, now, waits, GREENHOUSE_TAIL_CAP)
 
 
-def select_cold(boards, now):
-    """One site's cold boards due this run, longest overdue first, at most a sixteenth of them - so no run asks a site
-    for more than the old clock rotation did."""
+def select_cold(boards, now, gap_minutes=None):
+    """One site's cold boards due this run, longest overdue first. A run 15 minutes after the last takes at most a
+    sixteenth of them; a later one takes a share in step with its gap, up to COLD_CATCH_UP sixteenths, so a site is
+    asked no more per hour than if every run were on time."""
     wait = COLD_DUE_HOURS * 3600 - COLD_EARLY_MINUTES * 60
-    return _longest_overdue(boards, now, {"cold": wait}, math.ceil(len(boards) / COLD_SLICES))
+    on_time = RUN_INTERVAL_SECONDS / 60
+    late = min(max((gap_minutes or on_time) / on_time, 1), COLD_CATCH_UP)
+    return _longest_overdue(boards, now, {"cold": wait}, math.ceil(len(boards) / COLD_SLICES * late))
 
 
 def _deliver(new_postings_by_user, health_alerts, web=None):
@@ -551,7 +556,8 @@ def _run(health_alerts):
         for ats in sorted(paused):
             print(f"{ats} is paused after rate-limiting us: not asked for another {cooloffs[ats]['minutes_left']} min")
         core = select_core([c for c in everything if c["tier"] == "core" and c["ats_type"] not in paused])
-        tail = order_for_fairness(select_tail([c for c in everything if c["tier"] != "core" and c["ats_type"] not in paused]))
+        tail = order_for_fairness(select_tail([c for c in everything if c["tier"] != "core" and c["ats_type"] not in paused],
+                                             gap_minutes=gap_minutes))
 
         def fan_out(conn, company, posting, posting_id):
             """Alert every user whose profile AND Work type fit this new role."""

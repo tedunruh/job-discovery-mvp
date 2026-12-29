@@ -2015,3 +2015,7 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** The Workday job on Render also visits the site: at the start, every 5 minutes while running, and at least 2 minutes after the start.
 **Rework count:** 0.
 **Root cause:** the only wake-up visits came from GitHub's schedule, which skips runs; the site fell asleep about 15 times on 12/28 between 6 AM and midnight. Nothing checked that the visits were actually close enough together.
+
+### 2026-12-28 — SC-108 follow-up: a late run takes a bigger share of the quiet boards
+**What shipped.** The per-run share grows with the time since the last run, up to double.
+**Rework count:** 1. **Root cause:** the share was sized for a run every 15 minutes. The replay used a whole day's run times, which averaged out; that evening runs came about 25 minutes apart and the queue never caught up. I also told Ted it would catch up within an hour without checking. Test a schedule change against the worst stretch, and check before saying it has recovered.
