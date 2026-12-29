@@ -24,9 +24,11 @@ class SelectTail(unittest.TestCase):
         Returns (cold ids picked per run, longest any cold board went between checks, in hours)."""
         boards = [dict(c) for c in self.companies]
         per_run, longest = [], 0.0
+        previous = None
         for m in minutes:
             now = START + timedelta(minutes=m)
-            picked = rc.select_tail(boards, now=now.timestamp())
+            picked = rc.select_tail(boards, now=now.timestamp(), gap_minutes=None if previous is None else m - previous)
+            previous = m
             per_run.append([c["id"] for c in picked if c["tier"] == "cold"])
             for c in picked:
                 if c["tier"] == "cold" and c["last_checked_at"] is not None:
@@ -58,9 +60,15 @@ class SelectTail(unittest.TestCase):
         self.assertEqual({i for ids in per_run for i in ids}, set(range(1000, 1500)))
         self.assertLessEqual(longest, 5)
 
-    def test_no_run_takes_more_than_a_sixteenth_even_after_an_outage(self):
+    def test_runs_that_are_all_late_still_keep_up(self):
+        # GitHub started runs about 25 minutes apart on the night of 12/28, and a fixed sixteenth fell behind
+        per_run, longest = self.run_at([25 * i for i in range(60)])
+        self.assertLessEqual(longest, 5)
+        self.assertLessEqual(max(len(ids) for ids in per_run), 53)  # ceil(500 / 16 * 25 / 15)
+
+    def test_an_on_time_run_takes_a_sixteenth_and_no_run_more_than_two(self):
         per_run, _ = self.run_at([0, 15, 600, 615, 630])
-        self.assertLessEqual(max(len(ids) for ids in per_run), 32)  # ceil(500 / 16)
+        self.assertEqual([len(ids) for ids in per_run], [32, 32, 63, 32, 32])
 
     def test_a_cold_board_checked_recently_waits(self):
         now = START.timestamp()
