@@ -170,26 +170,36 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **Ashby hybrid jobs (12/28):** they had shown as Remote; the collector now reads the company's stated work type.
 - **SC-103 benchmark (12/28):** Zero Homes is collected (posted 11/12, so the check's December cutoff misses it); Opal's board no longer lists the role; "Go" is still unidentified.
 - **SC-106 (12/28):** Workday is read by the Render cron job `workday-test` (`COLLECT_ONLY=workday`); GitHub skips it. Workday refused about half of requests from Render even when asked slowly, so each board is now checked every 2 hours, 8 AM Eastern to 8 PM Pacific. Check on 12/29 how many of the 289 boards were read.
-- **SC-93 (12/28):** `scripts/push_needs.py` sends one phone push for urgent Needs you items; the night run calls it. A real push has not been seen on a phone.
+- **SC-93 (12/28):** `scripts/push_needs.py` sends one phone push for urgent Needs you items; the night run calls it. A test on that channel was seen on a phone; a push from the script itself has not been yet.
 - **SC-94 check (12/28):** an independent check found a server-side request forgery in the push address check and several lost-alert bugs; fixed.
 - **SC-94 (12/28):** job alerts inside Scout by web push (`webpush.py`, `scheduler/web_alerts.py`, `dashboard/alerts.py`); email backup off until `ALERT_EMAILS=1`; testers leave ntfy with `scripts/switch_to_web_push.py`.
 - **SC-100 (12/27):** every run saves requests and refusals per site (table `ats_run_requests`); `python scripts/site_requests.py 24` prints them.
 - **SC-91 (12/27):** the header's Sign out is now Settings: email, Sign out, Sign out everywhere, and a Plan section that says Free. Nothing can be bought.
 
+### Sprint 6 retrospective (12/28)
+**What got in the way**
+- Ted was pulled in far too often, and said so. Setup steps (keys, phone channels, live database lines, a Render job, the night-run Mac's power) sat inside engineering cards and interrupted the work one at a time.
+- Outage warnings were refused without anyone knowing: the channel had been saved as `ntfy.sh/name`, and no test was sent after it was changed (fixed, PR #78).
+- The night run can merge only low-risk changes, so most of this sprint waited for a person. On 12/27 it built nothing because the Mac was at 3% battery.
+
+**Ted's idea for next planning (not decided yet)**
+- Give setup and operations steps their own tickets, kept apart from feature work.
+- Call them DevOps work and mark them green on the board.
+
 ## Open items for the next sprint
-- **SC-94 email backup:** off. To turn it on, set `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAILS=1` as GitHub secrets/variable and on the Render Workday job. It skips anyone still on ntfy.
+- **SC-94 email backup:** off; Ted is not inviting anyone for now. To turn it on, set `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAILS=1` as GitHub secrets/variable and on the Render Workday job. It skips anyone still on ntfy.
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
   the first real tailoring with the cover letter on the live site has not been read end to end since the letter rebuild; one letter inferred a situation
   from the resume's facts (the prompt forbids invented reasons; a judgement call).
 - **Watch Workday:** the pause does not lift a block by itself. If it is still refused after a day or two, the fallback is sending it from another
   network (costs money). Runbook: `DELETE FROM ats_cooloff WHERE ats = 'workday'` lifts a pause by hand.
-- **Alert channels (12/27):** both are now private (new names, the public variables deleted). Ted has not yet subscribed to the new names on a phone, so job alerts and outage warnings do not arrive until then.
+- **Alert channels:** private since 12/27. Ted saw a test on the warning channel on a phone (12/28); job alerts now come from Scout itself. Send one test after changing any alert setting.
 - **Resume text drops ligatures:** pypdf drops "ti", "tt" and "fi" letter pairs in `user_resumes.text` ("foundatons"), which can mislabel a requirement as
   Not in your resume; not fixed.
 - **More boards:** a later Common Crawl crawl, or checking cold boards more often than the ~4h rotation.
 - **SC-64 is built (as SC-73 slice 3).** Still open: no push has gone to anyone yet (the first goes when an application turns 5 days old, after 9 AM
   Central), and "no new-job alert for an applied or hidden job" is true by construction (alerts fire only for newly discovered roles) but has no test of its own.
-- **Sprint 4 cards that are Ted's, not code:** SC-20 (ask testers what they would pay) and SC-27 (check-ins with each tester).
+- **SC-20 and SC-27 closed (12/28, Ted):** no check-ins or pricing question with current testers.
 - **Not yet seen on real devices:** the phone layout (SC-75, SC-73), VoiceOver on the row questions, the stage select and History, and Copy on Safari.
 - **Phone layout, known rough edge (SC-73 slice 1):** a long status plus the Tailored marker can wrap onto a line that starts with "·".
 - **Fit score follow-ups:** sort or filter by fit, a "what matched" detail, use fit to decide alerts. The skills part
