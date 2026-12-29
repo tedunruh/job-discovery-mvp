@@ -185,6 +185,9 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 **Ted's idea for next planning (not decided yet)**
 - Give setup and operations steps their own tickets, kept apart from feature work.
 - Call them DevOps work and mark them green on the board.
+- Send outage warnings and "Needs you" alerts from Scout itself, the way job alerts are sent, and drop ntfy. A tap would open the board.
+  Claude's view: worth doing. "Needs you" is low risk. Outage warnings sent this way depend on Scout's database (the phone subscription is stored there),
+  so keep a second warning that does not: check that healthchecks.io emails Ted.
 
 ## Open items for the next sprint
 - **SC-94 email backup:** off; Ted is not inviting anyone for now. To turn it on, set `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAILS=1` as GitHub secrets/variable and on the Render Workday job. It skips anyone still on ntfy.
