@@ -69,4 +69,4 @@ jobs:
         run: |
           curl -fsS -H "Title: Collector workflow failed" -H "Priority: high" -H "Tags: warning" \
             -d "Run failed before or outside normal alerting: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            "https://ntfy.sh/$NTFY_HEALTH_TOPIC"
+            "https://ntfy.sh/${NTFY_HEALTH_TOPIC##*/}"

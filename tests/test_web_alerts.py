@@ -26,7 +26,8 @@ class Words(unittest.TestCase):
 
     def test_several_jobs_are_one_push(self):
         title, body, path = web_alerts.new_jobs_message([job("Northwind Health"), job("Juniper Labs"), job("Fieldstone")])
-        self.assertEqual((title, body, path), ("3 new roles that fit", "Northwind Health, Juniper Labs and Fieldstone.", "/"))
+        self.assertEqual((title, body, path), ("3 new roles that fit", "Northwind Health, Juniper Labs and Fieldstone.", "/a/tk?all=1"))
+        self.assertEqual(web_alerts.new_jobs_message([job("A", token=None), job("B", token=None)])[2], "/")
         self.assertEqual(web_alerts.names([job(n) for n in "ABCDE"]), "A, B, C and 2 more.")
 
     def test_the_email_escapes_what_a_board_wrote(self):
@@ -187,6 +188,34 @@ class CheckIns(unittest.TestCase):
                                                        "You applied 7 days ago. Tap to tell me.", "/a/tk/checkin"))
 
 
+class WhoIsEmailed(unittest.TestCase):
+    def test_someone_still_on_ntfy_is_never_emailed_as_well(self):
+        users = [{"id": 1, "email": "a@example.test", "ntfy_topic": "t"}, {"id": 2, "email": "b@example.test", "ntfy_topic": None}]
+        with mock.patch.object(web_alerts.webpush, "configured", return_value=False), \
+             mock.patch.dict(web_alerts.os.environ, {"ALERT_EMAILS": "1"}):
+            web = web_alerts.WebAlerts.load(mock.Mock(), users)
+            web.new_jobs(1, [JOB])
+            web.new_jobs(2, [JOB])
+        self.assertEqual(list(web.waiting), [2])
+
+
+class DeviceOnlyCheckins(unittest.TestCase):
+    def send(self, topic):
+        web = mock.Mock(devices={1: [SUB]})
+        web.push.return_value = False
+        with mock.patch.object(checkin_push, "get_checkin_candidates", return_value=[CheckIns().candidate(topic)]), \
+             mock.patch.object(checkin_push, "ensure_alert_token", return_value="tk"), \
+             mock.patch.object(checkin_push, "notify_checkins", return_value=False), \
+             mock.patch.object(checkin_push, "mark_checkins_pushed") as sent, \
+             mock.patch.object(checkin_push, "mark_checkin_tried") as tried:
+            checkin_push.send(mock.Mock(), {}, [], now=CheckIns.NOW, web=web)
+        return sent.call_count, tried.call_count
+
+    def test_a_refusing_device_is_tried_once_a_day_and_ntfy_every_run(self):
+        self.assertEqual(self.send(None), (0, 1))
+        self.assertEqual(self.send("t"), (0, 0))
+
+
 class AlertLink(unittest.TestCase):
     def open(self, signed_in_as):
         from dashboard import app as dapp
@@ -200,6 +229,15 @@ class AlertLink(unittest.TestCase):
     def test_your_own_alert_opens_inside_scout_and_anyone_else_goes_to_the_posting(self):
         self.assertTrue(self.open(1).endswith("/?job=5"))
         self.assertEqual(self.open(2), "https://jobs.example/1")
+
+    def test_one_push_for_several_jobs_goes_to_the_list_and_names_no_job(self):
+        from dashboard import app as dapp
+        client = dapp.app.test_client()
+        with mock.patch.object(dapp, "get_conn"), mock.patch.object(dapp, "log_event") as log, \
+             mock.patch.object(dapp, "get_alert_target", return_value=(1, 5, "https://jobs.example/1")):
+            where = client.get("/a/tk?all=1").headers["Location"]
+        self.assertTrue(where.endswith("/"), where)
+        self.assertEqual(log.call_args.args[1:], (1, "opened_alert", None))
 
 
 if __name__ == "__main__":

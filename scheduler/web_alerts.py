@@ -51,7 +51,8 @@ def new_jobs_message(postings):
         details = " · ".join(x for x in ((p.get("location") or "").strip(), short_pay(p.get("pay"))) if x)
         body = f"{details}. I think this one fits." if details else "I think this one fits."
         return f"{p['title']} · {p['company']}", body, f"/a/{p['token']}?open=1" if p.get("token") else "/"
-    return f"{len(postings)} new roles that fit", names(postings), "/"
+    token = next((p["token"] for p in postings if p.get("token")), None)  # the tap is counted; `all=1` lands on the list
+    return f"{len(postings)} new roles that fit", names(postings), f"/a/{token}?all=1" if token else "/"
 
 
 def checkin_message(items):
@@ -128,7 +129,8 @@ class WebAlerts:
             except Exception as e:  # noqa: BLE001
                 conn.rollback()
                 print(f"reading alert devices failed: {type(e).__name__}")
-        return cls(devices, {u["id"]: u.get("email") for u in users})
+        # Someone still on ntfy already gets every alert there, so is never emailed as well.
+        return cls(devices, {u["id"]: u.get("email") for u in users if not u.get("ntfy_topic")})
 
     def wants(self, user_id):
         """Does a new job for this person need a private link for a push or an email?"""

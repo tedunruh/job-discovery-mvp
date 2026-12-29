@@ -1062,7 +1062,8 @@ def _normal_email(email):
 def invite_user(conn, email):
     """Give this address access. Returns ("added", user_id) for a new account, ("exists", user_id) if it already has
     access, or ("removed", user_id) if it was removed (use restore_user, so a typo never brings someone back).
-    A new account gets a random, private alert topic. Caller commits."""
+    A new account starts off ntfy (alerts come to their devices or by email); it keeps a random, private topic in case.
+    Caller commits."""
     email = _normal_email(email)
     if "@" not in email:
         raise ValueError("not an email address")
@@ -1071,7 +1072,7 @@ def invite_user(conn, email):
         row = cur.fetchone()
         if row:
             return ("removed" if row[1] is not None else "exists"), row[0]
-        cur.execute("INSERT INTO users (email, ntfy_topic) VALUES (%s, %s) RETURNING id",
+        cur.execute("INSERT INTO users (email, ntfy_topic, ntfy_off) VALUES (%s, %s, true) RETURNING id",
                     (email, "scout-" + secrets.token_urlsafe(18)))
         return "added", cur.fetchone()[0]
 
@@ -2054,6 +2055,12 @@ def mark_checkins_pushed(conn, user_id, levels, today):
         for posting_id, level in levels.items():
             cur.execute("UPDATE user_postings SET checkin_pushes = GREATEST(checkin_pushes, %s) "
                         "WHERE user_id = %s AND posting_id = %s", (level, user_id, posting_id))
+        cur.execute("UPDATE users SET checkin_pushed_on = %s WHERE id = %s", (today, user_id))
+
+
+def mark_checkin_tried(conn, user_id, today):
+    """Use up this person's one check-in push for `today` without counting it as sent: it is offered again tomorrow."""
+    with conn.cursor() as cur:
         cur.execute("UPDATE users SET checkin_pushed_on = %s WHERE id = %s", (today, user_id))
 
 

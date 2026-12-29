@@ -143,7 +143,7 @@ class Sending(unittest.TestCase):
     def test_a_failed_push_is_not_counted_and_is_reported(self):
         sent, alerts = self.run_send(ok=False)
         self.assertEqual(len(sent), 1)                                       # no "marked"
-        self.assertIn("tried again next run", alerts[0])
+        self.assertIn("tried again", alerts[0])
 
     def test_a_crash_never_takes_the_run_down(self):
         conn, alerts = mock.MagicMock(), []

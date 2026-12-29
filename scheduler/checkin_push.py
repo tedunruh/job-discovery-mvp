@@ -2,12 +2,12 @@
 
 The rules (days 5, 12 and 21; at most three per job) are in checkins.py. On top of them, here: one push a day per person
 at most, with the jobs due together grouped into it; none before 9 AM Central (the first run after 9 sends it); none for
-a person whose alerts are paused or not started; none without an ntfy topic. A push that fails is not counted, so the next
-run tries again."""
+a person whose alerts are paused or not started; none without an ntfy topic. A push that fails is not counted: an ntfy one is
+tried again next run, a device-only one the next day."""
 from datetime import datetime, timezone
 
 from checkins import PUSH_FROM_HOUR, push_level
-from db.db import ensure_alert_token, get_checkin_candidates, mark_checkins_pushed
+from db.db import ensure_alert_token, get_checkin_candidates, mark_checkin_tried, mark_checkins_pushed
 from role_categories import alerts_active
 from scheduler.notify import LOCAL_TZ, checkin_link, notify_checkins, tracking_allowed
 from scheduler.web_alerts import checkin_message
@@ -60,11 +60,13 @@ def send(conn, profiles, health_alerts, now=None, web=None):
                 mark_checkins_pushed(conn, uid, entry["levels"], today)
             else:
                 failures += 1
+                if not entry["topic"]:  # only their devices, and none took it: tomorrow, not every run all day
+                    mark_checkin_tried(conn, uid, today)
             conn.commit()
         if pushes:
             print(f"{len(pushes)} check-in push(es) for {len(pushes)} user(s)" + (f", {failures} failed" if failures else ""))
         if failures:
-            health_alerts.append(f"Check-in push failed for {failures} of {len(pushes)} user(s) this run; it is tried again next run.")
+            health_alerts.append(f"Check-in push failed for {failures} of {len(pushes)} user(s) this run; it is tried again.")
     except Exception as e:  # noqa: BLE001 - a check-in must never take the run down
         print(f"check-in pushes failed: {type(e).__name__}: {e}")
         health_alerts.append(f"Check-in pushes failed this run: {type(e).__name__}: {e}")

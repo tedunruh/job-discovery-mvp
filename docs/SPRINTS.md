@@ -177,7 +177,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-91 (12/27):** the header's Sign out is now Settings: email, Sign out, Sign out everywhere, and a Plan section that says Free. Nothing can be bought.
 
 ## Open items for the next sprint
-- **SC-94 leftovers:** a device that answers 403/500 makes its check-in retry every run; the several-jobs push opens `/` without a tracked link; turning email on also needs `RESEND_API_KEY` and `ALERT_EMAILS` on the Render Workday job.
+- **SC-94 email backup:** off. To turn it on, set `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAILS=1` as GitHub secrets/variable and on the Render Workday job. It skips anyone still on ntfy.
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
   the first real tailoring with the cover letter on the live site has not been read end to end since the letter rebuild; one letter inferred a situation
   from the resume's facts (the prompt forbids invented reasons; a judgement call).
