@@ -202,7 +202,7 @@ CREATE TABLE IF NOT EXISTS user_role_keywords (
 -- How a company is scanned:
 --   core - the original watched companies: every role stored, scanned every run
 --   hot  - discovered boards that have (had) a design role: design roles only, every run
---   cold - discovered boards with none yet: design roles only, in a rotating slice
+--   cold - discovered boards with none yet: design roles only, once 4h unchecked
 --          (each scanned about every 4 hours) - a board that posts one becomes hot
 --   off  - kill switch: never scanned
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS tier TEXT NOT NULL DEFAULT 'core';
