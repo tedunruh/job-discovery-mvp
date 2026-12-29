@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import sys
@@ -64,11 +65,13 @@ MAX_RUN_GAP_MINUTES = 90
 FETCH_WORKERS = 8
 
 # Discovered boards (tiers 'hot' / 'cold', SC-49) are scanned for design roles only.
-# Hot boards (have had a design role) every run; cold boards in a rotating slice so each
-# is checked about every COLD_SLICES x 15 min (~4h) - a new design role there is found
-# within hours, and the board turns hot.
+# Hot boards (have had a design role) every run; cold boards once they have gone COLD_DUE_HOURS unchecked, so a new
+# design role there is found within hours and the board turns hot. Picking by time since last check, not by a slot of
+# the clock, means a late or skipped run delays a board by a run instead of a whole cycle (SC-108).
 RUN_INTERVAL_SECONDS = 15 * 60
-COLD_SLICES = 16
+COLD_SLICES = 16   # a run takes at most this share of a site's cold boards: 16 runs x 15 min = COLD_DUE_HOURS
+COLD_DUE_HOURS = 4
+COLD_EARLY_MINUTES = 10  # runs sit on a 15-minute grid
 TAIL_WORKERS = 12
 # Workday refuses often (GitHub's servers outright, Render's about four times in ten), too often to read every board every
 # 2 hours (SC-106). So each board is due about once a day, only while it is between 8 AM and 8 PM somewhere in the
@@ -405,13 +408,13 @@ def settle_cooloffs(conn, before, health_alerts):
 
 
 def select_tail(companies, now=None):
-    """Which discovered boards this run scans: every hot one, plus the cold ones whose id falls
-    in this run's slice (a stateless rotation: each cold board comes up once per COLD_SLICES runs).
-    Greenhouse is different: see select_greenhouse."""
+    """Which discovered boards this run scans: every hot one (Workable's every other run), plus the cold ones that are
+    due (select_cold, per site). Greenhouse and Workday pick their own: see select_greenhouse and select_workday."""
     now = time.time() if now is None else now
     slot = _tail_slot(now)
     picked = select_greenhouse([c for c in companies if c["ats_type"] == "greenhouse"], now)
     picked += select_workday([c for c in companies if c["ats_type"] == "workday" and c["tier"] in ("hot", "cold")], now)
+    cold = {}  # ats -> its cold boards
     for c in companies:
         if c["ats_type"] in ("greenhouse", "workday"):
             continue
@@ -419,24 +422,39 @@ def select_tail(companies, now=None):
             if c["ats_type"] == "workable" and c["id"] % WORKABLE_EVERY != slot % WORKABLE_EVERY:
                 continue
             picked.append(c)
-        elif c["tier"] == "cold" and c["id"] % COLD_SLICES == slot:
-            picked.append(c)
+        elif c["tier"] == "cold":
+            cold.setdefault(c["ats_type"], []).append(c)
+    for boards in cold.values():
+        picked += select_cold(boards, now)
     return picked
 
 
-def select_greenhouse(boards, now):
-    """The discovered Greenhouse boards that are due (never checked, or not for GREENHOUSE_DUE_HOURS of their tier),
-    longest overdue first, at most GREENHOUSE_TAIL_CAP. `now` is seconds since the epoch."""
+def _longest_overdue(boards, now, wait_seconds, cap):
+    """The boards due now (never checked, or not for `wait_seconds` of their tier), longest overdue first, at most
+    `cap`. Tiers with no wait are left out. `now` is seconds since the epoch."""
     due = []
     for c in boards:
-        if c["tier"] not in GREENHOUSE_DUE_HOURS:
+        if c["tier"] not in wait_seconds:
             continue
         last = c.get("last_checked_at")
-        overdue = float("inf") if last is None else now - last.timestamp() - GREENHOUSE_DUE_HOURS[c["tier"]] * 3600
+        overdue = float("inf") if last is None else now - last.timestamp() - wait_seconds[c["tier"]]
         if overdue >= 0:
             due.append((overdue, c))
     due.sort(key=lambda pair: -pair[0])
-    return [c for _, c in due[:GREENHOUSE_TAIL_CAP]]
+    return [c for _, c in due[:cap]]
+
+
+def select_greenhouse(boards, now):
+    """The discovered Greenhouse boards that are due for their tier, longest overdue first, at most GREENHOUSE_TAIL_CAP."""
+    waits = {tier: hours * 3600 for tier, hours in GREENHOUSE_DUE_HOURS.items()}
+    return _longest_overdue(boards, now, waits, GREENHOUSE_TAIL_CAP)
+
+
+def select_cold(boards, now):
+    """One site's cold boards due this run, longest overdue first, at most a sixteenth of them - so no run asks a site
+    for more than the old clock rotation did."""
+    wait = COLD_DUE_HOURS * 3600 - COLD_EARLY_MINUTES * 60
+    return _longest_overdue(boards, now, {"cold": wait}, math.ceil(len(boards) / COLD_SLICES))
 
 
 def _deliver(new_postings_by_user, health_alerts, web=None):

@@ -176,6 +176,8 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-100 (12/27):** every run saves requests and refusals per site (table `ats_run_requests`); `python scripts/site_requests.py 24` prints them.
 - **SC-91 (12/27):** the header's Sign out is now Settings: email, Sign out, Sign out everywhere, and a Plan section that says Free. Nothing can be bought.
 
+- **SC-108 (12/28):** cold boards are picked by time since last check, so a skipped run no longer leaves them unread for hours. Hot boards stay every run.
+
 ### Sprint 6 retrospective (12/28)
 **What got in the way**
 - Ted was pulled in far too often, and said so. Setup steps (keys, phone channels, live database lines, a Render job, the night-run Mac's power) sat inside engineering cards and interrupted the work one at a time.
@@ -192,6 +194,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
   how agents read it, and its sign-in. If it ever needs to be its own home for alerts, make it a private page inside Scout: a much bigger ticket.
 
 ## Open items for the next sprint
+- **First up next sprint (Ted, 12/28):** SC-96, the job-collection epic (in the backlog until then).
 - **SC-94 email backup:** off; Ted is not inviting anyone for now. To turn it on, set `RESEND_API_KEY`, `RESEND_FROM` and `ALERT_EMAILS=1` as GitHub secrets/variable and on the Render Workday job. It skips anyone still on ntfy.
 - **SC-72 leftovers:** the card's own text still has the older tooltip wording (the code follows Figma: "Estimate from posting and your resume."); mirror this sprint's spacing in Figma (8px gap, 18px voice intro, 8px corners); Figma lead-card list indent is 22.5px vs 20px in code (needs a redrawn list);
   the first real tailoring with the cover letter on the live site has not been read end to end since the letter rebuild; one letter inferred a situation

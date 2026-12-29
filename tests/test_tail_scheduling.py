@@ -10,30 +10,69 @@ def board(i, tier):
     return {"id": i, "name": f"b{i}", "ats_type": "greenhouse", "ats_identifier": f"b{i}", "full_ingest_at": None, "tier": tier}
 
 
+START = datetime(2026, 12, 29, tzinfo=timezone.utc)
+
+
 class SelectTail(unittest.TestCase):
     def setUp(self):
-        # the clock rotation: every site but Greenhouse, which is picked by time since last check (GreenhousePacing)
-        self.companies = [dict(c, ats_type="ashby") for c in
+        # Ashby: hot every run, cold by time since last check. Greenhouse and Workday pick their own (below).
+        self.companies = [dict(c, ats_type="ashby", last_checked_at=None) for c in
                           [board(i, "hot") for i in range(1, 51)] + [board(i, "cold") for i in range(1000, 1500)]]
+
+    def run_at(self, minutes):
+        """Run the collector's picking at each of these minutes, remembering what was checked.
+        Returns (cold ids picked per run, longest any cold board went between checks, in hours)."""
+        boards = [dict(c) for c in self.companies]
+        per_run, longest = [], 0.0
+        for m in minutes:
+            now = START + timedelta(minutes=m)
+            picked = rc.select_tail(boards, now=now.timestamp())
+            per_run.append([c["id"] for c in picked if c["tier"] == "cold"])
+            for c in picked:
+                if c["tier"] == "cold" and c["last_checked_at"] is not None:
+                    longest = max(longest, (now - c["last_checked_at"]).total_seconds() / 3600)
+                c["last_checked_at"] = now
+        for c in boards:
+            if c["tier"] == "cold" and c["last_checked_at"] is not None:
+                longest = max(longest, (START + timedelta(minutes=minutes[-1]) - c["last_checked_at"]).total_seconds() / 3600)
+        return per_run, longest
 
     def test_hot_boards_scanned_every_run(self):
         for slot in range(rc.COLD_SLICES):
             picked = rc.select_tail(self.companies, now=slot * rc.RUN_INTERVAL_SECONDS)
             self.assertEqual({c["id"] for c in picked if c["tier"] == "hot"}, set(range(1, 51)))
 
-    def test_every_cold_board_scanned_exactly_once_per_rotation(self):
-        seen = {}
-        for slot in range(rc.COLD_SLICES):
-            for c in rc.select_tail(self.companies, now=slot * rc.RUN_INTERVAL_SECONDS):
-                if c["tier"] == "cold":
-                    seen[c["id"]] = seen.get(c["id"], 0) + 1
-        self.assertEqual(set(seen), set(range(1000, 1500)))
-        self.assertEqual(set(seen.values()), {1})
+    def test_cold_boards_are_each_checked_about_every_four_hours(self):
+        per_run, longest = self.run_at([15 * i for i in range(96)])
+        self.assertLessEqual(longest, 4.25)
+        counts = {}
+        for ids in per_run:
+            for i in ids:
+                counts[i] = counts.get(i, 0) + 1
+        self.assertEqual(set(counts), set(range(1000, 1500)))
+        self.assertEqual(set(counts.values()), {6})
 
-    def test_slices_are_balanced(self):
-        sizes = [len([c for c in rc.select_tail(self.companies, now=s * rc.RUN_INTERVAL_SECONDS) if c["tier"] == "cold"])
-                 for s in range(rc.COLD_SLICES)]
-        self.assertLessEqual(max(sizes) - min(sizes), 2)
+    def test_skipped_runs_delay_a_board_by_runs_not_by_a_whole_cycle(self):
+        # one run in five never starts, as GitHub's schedule did on 12/28 (20 of 96 quarter hours)
+        per_run, longest = self.run_at([15 * i for i in range(192) if i % 5 != 3])
+        self.assertEqual({i for ids in per_run for i in ids}, set(range(1000, 1500)))
+        self.assertLessEqual(longest, 5)
+
+    def test_no_run_takes_more_than_a_sixteenth_even_after_an_outage(self):
+        per_run, _ = self.run_at([0, 15, 600, 615, 630])
+        self.assertLessEqual(max(len(ids) for ids in per_run), 32)  # ceil(500 / 16)
+
+    def test_a_cold_board_checked_recently_waits(self):
+        now = START.timestamp()
+        boards = [dict(c, last_checked_at=START - timedelta(hours=h))
+                  for c, h in zip(self.companies[50:53], (3.5, 3.9, 9))]
+        self.assertEqual([c["id"] for c in rc.select_tail(boards, now=now)], [boards[2]["id"]])
+
+    def test_each_site_has_its_own_share(self):
+        both = self.companies + [dict(c, id=c["id"] + 10000, ats_type="rippling") for c in self.companies[50:82]]
+        picked = [c for c in rc.select_tail(both, now=START.timestamp()) if c["tier"] == "cold"]
+        self.assertEqual(sum(c["ats_type"] == "ashby" for c in picked), 32)
+        self.assertEqual(sum(c["ats_type"] == "rippling" for c in picked), 2)
 
     def test_off_and_core_never_in_tail(self):
         mixed = self.companies + [board(9001, "off"), board(9002, "core")]
@@ -41,13 +80,6 @@ class SelectTail(unittest.TestCase):
             ids = {c["id"] for c in rc.select_tail(mixed, now=slot * rc.RUN_INTERVAL_SECONDS)}
             self.assertNotIn(9001, ids)
             self.assertNotIn(9002, ids)
-
-    def test_rotation_follows_wall_clock_in_15_minute_steps(self):
-        a = rc.select_tail(self.companies, now=0)
-        b = rc.select_tail(self.companies, now=rc.RUN_INTERVAL_SECONDS - 1)   # same 15-min window
-        c = rc.select_tail(self.companies, now=rc.RUN_INTERVAL_SECONDS)       # next window
-        self.assertEqual([x["id"] for x in a], [x["id"] for x in b])
-        self.assertNotEqual([x["id"] for x in a], [x["id"] for x in c])
 
 
 NOW = datetime(2026, 12, 27, 12, tzinfo=timezone.utc)

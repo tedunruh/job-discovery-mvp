@@ -85,7 +85,7 @@ Sprint history, incidents and open items: `docs/SPRINTS.md`. Process lessons: `Q
 | `tests/` | `python -m unittest discover tests` (offline) |
 
 **Data model in brief.** `companies.tier`: `core` (original ~140: every role stored), `hot` /
-`cold` (discovered boards: design roles only; hot every run, cold in a ~4h rotation), `off`
+`cold` (discovered boards: design roles only; hot every run, cold once 4h unchecked), `off`
 (kill switch). Everyone sees every company (`user_companies` is unused); a person's role
 categories, keywords and saved Work type decide what they see and are alerted about. A board's
 **first scan is silent**. `source_health` tracks failures; `scan_marker` is Workday's change

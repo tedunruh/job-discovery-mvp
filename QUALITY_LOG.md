@@ -1998,3 +1998,8 @@ It uses the dashboard's own matching functions, with the default design titles a
 **What shipped.** A health channel saved as "ntfy.sh/name" is now read as its name, in the collector and the failed-run step.
 **Rework count:** 1 (the phone instructions copied the address form too).
 **Root cause:** the channel was set by hand and never tested end to end; a warning that only fires when something breaks was failing silently. Send one test after changing any alert setting.
+
+### 2026-12-28 — SC-108: cold boards are picked by how long they have waited
+**What shipped.** Ashby, Lever, Workable and Rippling cold boards are due after 4 hours unchecked, longest first, at most a sixteenth of a site's per run. Hot, Greenhouse and Workday picking are unchanged.
+**Rework count:** 0. **Changed from the card:** it asked for hot boards to be due after 2 hours; measured first, they are read about every 12 minutes, so that would have slowed them tenfold.
+**Root cause being fixed:** boards were picked by the clock's quarter hour, so a run that never started skipped its slice for 4 more hours (20 of 96 quarter hours had no run on 12/28).
