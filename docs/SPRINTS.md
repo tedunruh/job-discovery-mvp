@@ -182,6 +182,8 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-110 (12/28):** the Render Workday job also visits the website, so the free plan should not put it to sleep between 6 AM and midnight. Check a full day of visits.
 - **SC-108 follow-up (12/28):** runs about 25 minutes apart left quiet boards waiting over 5 hours; a late run now takes a bigger share, at most double.
 
+- **SC-111 (12/30):** Ted saw no new jobs. Collection was not at fault on a sample of 401 boards; few remote roles matched since 12/21, and Level = Principal hid Senior and Staff titles (**SC-115**, fixed: a title typed with its level now counts).
+
 ### Sprint 6 retrospective (12/28)
 **What got in the way**
 - Ted was pulled in far too often, and said so. Setup steps (keys, phone channels, live database lines, a Render job, the night-run Mac's power) sat inside engineering cards and interrupted the work one at a time.

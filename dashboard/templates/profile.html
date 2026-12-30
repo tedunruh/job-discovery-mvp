@@ -89,7 +89,7 @@
           <template id="titles-list-template">{{ fg.chip("__label__", name="titles") }}</template>
           {%- endcall %}
 
-          {%- call(part) fg.card("level", "Your level", "Leave this on Any level to see every level. A title that doesn't state its level always shows.") %}
+          {%- call(part) fg.card("level", "Your level", "Leave this on Any level to see every level. A title that doesn't state its level always shows, and so does a title you added with its level.") %}
           {{ fg.segmented("level", "Level", level_options, selected=level_label, hide_legend=True) }}
           <label class="fg-check" data-needs-level{% if not model.level or model.level == "lead_manager" %} hidden{% endif %}><input class="fg-checkbox" type="checkbox" name="one_level_up" value="1"{% if model.one_level_up %} checked{% endif %}> Also show me roles one level up</label>
           <input type="hidden" name="level_note" value="{{ model.level_note or '' }}"><input type="hidden" name="level_note_level" value="{{ model.level or '' }}">

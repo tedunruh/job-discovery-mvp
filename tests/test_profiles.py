@@ -89,6 +89,20 @@ class TitleMatching(unittest.TestCase):
         self.assertFalse(matches_profile_titles("Staff Product Designer", ["product designer"], level="senior"))
         self.assertTrue(matches_profile_titles("Staff Product Designer", ["product designer"], level="senior", one_level_up=True))
 
+    def test_a_title_typed_with_its_level_counts_whatever_the_level_setting(self):  # SC-115
+        titles = ["product designer", "Senior Product Designer", "Design Systems Lead"]
+        for title in ("Senior Product Designer", "Senior Product Designer, Growth", "Sr. Product Designer",
+                      "Sr Product Designer", "Design Systems Lead"):
+            self.assertTrue(matches_profile_titles(title, titles, level="principal"), title)
+
+    def test_titles_typed_without_a_level_still_follow_the_level_setting(self):  # SC-115
+        titles = ["product designer", "Senior Product Designer"]
+        for title in ("Staff Product Designer", "Director of Product Design", "Product Designer Intern"):
+            self.assertFalse(matches_profile_titles(title, titles, level="principal"), title)
+        self.assertTrue(matches_profile_titles("Product Designer", titles, level="principal"))
+        self.assertTrue(matches_profile_titles("Principal Product Designer", titles, level="principal"))
+        self.assertFalse(matches_profile_titles("Senior Data Analyst", titles, level="principal"))
+
 
 class AlertsActive(unittest.TestCase):
     def test_off_until_started_and_off_while_paused(self):
