@@ -2023,3 +2023,7 @@ It uses the dashboard's own matching functions, with the default design titles a
 ### 2026-12-30 — SC-115: the Level setting hid titles the person had typed
 **What shipped.** A posting matching a typed title that names a level ("Senior Product Designer") counts whatever Level says.
 **Rework count:** 1. **Root cause:** two settings were combined with "and" without asking what happens when they disagree. Ted saved Level = Principal with Senior and Staff titles in the list, and their list went empty with nothing on screen saying why.
+
+### 2026-12-30 — SC-112: Workday reads fell to 8 boards a day
+**What shipped.** Each board is read as the first page of two searches. A run that was answered at all is not followed by a pause.
+**Rework count:** 2 (SC-106 and its follow-up). **Root cause:** we tuned the pace against refusals without counting requests per board (about 15) or checking what the 5-in-a-row pause does when half of all requests are refused: it fired on chance and climbed to 6 hours. Comparing with a second connection (0 refusals in 338) should have been the first test, not the last.

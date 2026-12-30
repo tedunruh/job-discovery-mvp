@@ -172,6 +172,20 @@ def mark_stale_postings_closed(conn, company_id, seen_ats_posting_ids):
         )
 
 
+def keep_seen_postings_open(conn, company_id, seen_ats_posting_ids, days, start_clock=False):
+    """SC-112, for a board read one page at a time: stamp the roles seen now and close those no read has returned for
+    `days`. start_clock stamps every open role instead, so none is closed for never having been stamped before."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE postings SET last_seen_at = now() WHERE company_id = %s AND status = 'open' AND (%s OR ats_posting_id = ANY(%s))",
+            (company_id, start_clock, list(seen_ats_posting_ids) or ["__none__"]),
+        )
+        cur.execute(
+            "UPDATE postings SET status = 'closed' WHERE company_id = %s AND status = 'open' AND last_seen_at < now() - make_interval(days => %s)",
+            (company_id, days),
+        )
+
+
 def get_open_postings(conn, user_id, since=None, keywords=()):
     """Open postings from every company in the directory, with this user's own
     applied relevance joined in from user_postings - a posting no other user has
