@@ -2019,3 +2019,7 @@ It uses the dashboard's own matching functions, with the default design titles a
 ### 2026-12-28 — SC-108 follow-up: a late run takes a bigger share of the quiet boards
 **What shipped.** The per-run share grows with the time since the last run, up to double.
 **Rework count:** 1. **Root cause:** the share was sized for a run every 15 minutes. The replay used a whole day's run times, which averaged out; that evening runs came about 25 minutes apart and the queue never caught up. I also told Ted it would catch up within an hour without checking. Test a schedule change against the worst stretch, and check before saying it has recovered.
+
+### 2026-12-30 — SC-115: the Level setting hid titles the person had typed
+**What shipped.** A posting matching a typed title that names a level ("Senior Product Designer") counts whatever Level says.
+**Rework count:** 1. **Root cause:** two settings were combined with "and" without asking what happens when they disagree. Ted saved Level = Principal with Senior and Staff titles in the list, and their list went empty with nothing on screen saying why.

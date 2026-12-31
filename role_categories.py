@@ -148,10 +148,18 @@ def matches_level(title: str, level, one_level_up: bool = False) -> bool:
     return stated in allowed
 
 
+def matches_typed_level(title: str, titles) -> bool:
+    """SC-115: is this a title the person typed with its level ("Senior Product Designer")? Then it counts whatever
+    their Level setting says: what they typed wins. "Sr." in a posting reads as "Senior"."""
+    spelled = re.sub(r"\bsr\b\.?", "senior", title or "", flags=re.IGNORECASE)
+    return matches_keywords(spelled, [t for t in titles or () if title_level(t)])
+
+
 def matches_profile_titles(title: str, titles, level=None, one_level_up: bool = False) -> bool:
-    """Whether a posting belongs in this person's dashboard and alerts under a profile:
-    the title matches one of their target titles, and its stated level (if any) fits."""
-    return matches_keywords(title, titles) and matches_level(title, level, one_level_up)
+    """Whether a posting belongs in this person's dashboard and alerts under a profile: the title matches one of their
+    target titles, and either its stated level (if any) fits or they typed that title with its level (SC-115)."""
+    return matches_keywords(title, titles) and (
+        matches_level(title, level, one_level_up) or matches_typed_level(title, titles))
 
 
 def matches_city(posting_work_type, location, city) -> bool:

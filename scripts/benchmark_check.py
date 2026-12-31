@@ -21,7 +21,7 @@ from dashboard.filters import WORK_TYPES, work_type  # noqa: E402
 from dashboard.skill_filter import apply_skill_cutoff  # noqa: E402
 from db.db import get_conn, get_user_profile, get_user_skill_cutoff, get_user_work_types  # noqa: E402
 from role_categories import (  # noqa: E402
-    DEFAULT_DESIGN_TITLES, matches_city, matches_keywords, matches_level, matches_work_type,
+    DEFAULT_DESIGN_TITLES, matches_city, matches_keywords, matches_level, matches_typed_level, matches_work_type,
 )
 
 TARGET = timedelta(hours=4)
@@ -81,7 +81,8 @@ def hidden_by(role, settings):
         rules.append("Work type (it counts as %s)" % (WORK_TYPES[kind].lower() if kind else "remote outside the US"))
     if not matches_keywords(role["title"], settings["titles"]):
         rules.append("target titles")
-    if not matches_level(role["title"], settings["level"], settings["one_level_up"]):
+    if not (matches_level(role["title"], settings["level"], settings["one_level_up"])
+            or matches_typed_level(role["title"], settings["titles"])):
         rules.append("level")
     if not matches_city(kind, role["location"], settings["city"]):
         rules.append("city")
