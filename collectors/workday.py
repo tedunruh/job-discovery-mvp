@@ -97,21 +97,19 @@ def _parse_posted_on(posted_on):
     return None
 
 
-# --- scanning thousands of tenants (SC-50) -------------------------------------------------
-# fetch() above runs six keyword searches of up to ten pages each - fine for a handful of
-# companies, far too heavy for thousands. Workday's search is ordered by relevance, not date, so
-# "look at the first page" would miss new roles at big employers. Instead: ask one cheap
-# question per tenant per run (how many results match "design"?) and only page through the whole
-# result set when that number changed (or periodically, in case one role replaced another).
-
-LIGHT_QUERIES = ["design", "ux", "user research"]  # "designer" is the same search as "design"; the other two are cheap and catch UX/research titles
-LIGHT_MAX_PAGES = 25  # 500 results per query: more than any one tenant has
+# --- scanning hundreds of tenants (SC-50, SC-112) --------------------------------------------
+# A read is the first page of two searches, and that is all. Workday refuses about half of what our server asks, and
+# paging through a whole board took about 15 requests, so big boards rarely finished. Workday puts title matches first:
+# on 18 boards (12/30) the first pages of these two held 23 of their 24 product and UX design roles. A read is therefore
+# never the whole board: the caller must not close a role just because a read did not return it.
+QUERIES = ("product designer", "ux")
+RECENT_DAYS = 3  # posted within this many days: news, worth an alert. Older ones are filled in quietly.
 
 
-def _post(cxs_url, search_text, offset, limit=PAGE_SIZE):
+def _post(cxs_url, search_text):
     return request_with_retries(
         "POST", cxs_url,
-        json={"appliedFacets": {}, "limit": limit, "offset": offset, "searchText": search_text},
+        json={"appliedFacets": {}, "limit": PAGE_SIZE, "offset": 0, "searchText": search_text},
         headers={"Content-Type": "application/json"}, timeout=30,
     ).json()
 
@@ -123,69 +121,20 @@ def _urls(ats_identifier):
             BASE_URL.format(tenant=tenant, instance=instance, site=site))
 
 
-def probe_marker(ats_identifier: str, extra_queries=()) -> str:
-    """One tiny request per search: the number of results matching "design", then one for each extra
-    phrase (SC-51 slice 2c). Workday needs a non-empty search term, and limit=1 keeps the response tiny.
-    Changes whenever a matching role appears or goes, or when the set of extra phrases changes:
-    "design:451" or "design:451|product manager:184"."""
-    cxs_url, _ = _urls(ats_identifier)
-    marker = f"design:{_post(cxs_url, LIGHT_QUERIES[0], 0, limit=1).get('total', 0)}"
-    for query in extra_queries:
-        marker += f"|{query}:{_post(cxs_url, query, 0, limit=1).get('total', 0)}"
-    return marker
-
-
-# SC-51 slice 2c: roles a person wants whose titles the design searches would not return ("product manager").
-# Workday's search also matches words inside descriptions, so a phrase's result count is mostly noise, but
-# the roles with the phrase in their title come first (measured: on tenants with 800 to 1,100 results the
-# title matches were all in the first five pages, then none). So page until two pages in a row have no result
-# whose title holds every word of the phrase, and never past EXTRA_MAX_PAGES.
-EXTRA_MAX_PAGES = 10
-EXTRA_QUIET_PAGES = 2
-
-
-def _fetch_extra(cxs_url, base_url, query, postings):
-    words = query.lower().split()
-    offset = total = quiet = 0
-    for _ in range(EXTRA_MAX_PAGES):
-        data = _post(cxs_url, query, offset)
-        jobs = data.get("jobPostings", [])
-        if not jobs:
-            break
-        if offset == 0:
-            total = data.get("total", 0)
-        hit = False
-        for job in jobs:
-            p = _normalize(job, base_url)
-            postings[p["ats_posting_id"]] = p
-            hit = hit or all(w in p["title"].lower() for w in words)
-        quiet = 0 if hit else quiet + 1
-        offset += PAGE_SIZE
-        if offset >= total or quiet >= EXTRA_QUIET_PAGES:
-            break
-
-
-def fetch_light(ats_identifier: str, extra_queries=()) -> list[dict]:
-    """Every result of the light queries, de-duplicated - a full paged scan of one tenant - plus the
-    leading results of each extra phrase."""
+def fetch_first_pages(ats_identifier: str, extra_queries=()) -> list[dict]:
+    """The first page of each search, de-duplicated: one request each. extra_queries are titles a person wants that
+    the two searches would not return ("product manager", SC-51)."""
     cxs_url, base_url = _urls(ats_identifier)
     postings = {}
-    for query in LIGHT_QUERIES:
-        offset = 0
-        total = 0
-        for _ in range(LIGHT_MAX_PAGES):
-            data = _post(cxs_url, query, offset)
-            jobs = data.get("jobPostings", [])
-            if not jobs:
-                break
-            if offset == 0:
-                total = data.get("total", 0)  # first page only - see fetch()
-            for job in jobs:
-                p = _normalize(job, base_url)
-                postings[p["ats_posting_id"]] = p
-            offset += PAGE_SIZE
-            if offset >= total:
-                break
-    for query in extra_queries:
-        _fetch_extra(cxs_url, base_url, query, postings)
+    for query in QUERIES + tuple(extra_queries):
+        for job in _post(cxs_url, query).get("jobPostings", []):
+            p = _normalize(job, base_url)
+            postings[p["ats_posting_id"]] = p
     return list(postings.values())
+
+
+def recently_posted(posting, now=None) -> bool:
+    """Posted within RECENT_DAYS, by Workday's "Posted 2 Days Ago". An unreadable date is not recent."""
+    at = posting.get("ats_posted_at")
+    now = now or datetime.now(timezone.utc)
+    return at is not None and now - at <= timedelta(days=RECENT_DAYS, hours=12)

@@ -1,5 +1,6 @@
 """SC-51 slice 2: which roles are wanted, and that fetching descriptions never hurts ingestion."""
 import unittest
+from datetime import datetime, timezone
 from unittest import mock
 
 import psycopg2
@@ -359,9 +360,9 @@ class WideScan(unittest.TestCase):
         self.assertEqual((up, alerts, closed), ([], [], []))
 
     def test_workday_gets_the_same_silent_first_wide_scan(self):
-        board = dict(self.BOARD, ats_type="workday")
-        pm = self.role("/job/pm", "Product Manager", False)
-        up, alerts, _, marked, _ = self.scan(wide_done=set(), other=[pm], board=board)
+        board = dict(self.BOARD, ats_type="workday", scan_marker=rc.WORKDAY_MARKER)
+        pm = dict(self.role("/job/pm", "Product Manager", False), ats_posted_at=datetime.now(timezone.utc))
+        up, alerts, _, marked, _ = self.scan(wide_done=set(), other=[pm], board=dict(board, scan_marker=None))
         self.assertEqual((up, alerts, marked), ([(["/job/pm"], True)], [], [9]))
         up, alerts, _, marked, _ = self.scan(wide_done={9}, other=[pm], board=board, stored={"old": "h"})
         self.assertEqual((up, alerts, marked), ([(["/job/pm"], False)], ["/job/pm"], []))
@@ -394,14 +395,12 @@ class WideScan(unittest.TestCase):
         seen = {}
         wd = dict(self.BOARD, ats_type="workday", scan_marker=None)
         with mock.patch.object(rc, "_describer", step), \
-             mock.patch.object(rc.workday, "probe_marker", lambda *a: seen.setdefault("probe", a) and "design:5|product manager:9"), \
-             mock.patch.object(rc.workday, "fetch_light", lambda *a: seen.setdefault("fetch", a) and postings):
+             mock.patch.object(rc.workday, "fetch_first_pages", lambda *a: seen.setdefault("fetch", a) and postings):
             res, err = rc._fetch_tail(wd)
         self.assertIsNone(err)
         self.assertEqual([p["ats_posting_id"] for p in res["other"]], ["/job/1"])
-        self.assertEqual(seen["probe"], ("b", ("product manager",)))   # the extra phrases reach both searches
-        self.assertEqual(seen["fetch"], ("b", ("product manager",)))
-        self.assertEqual(res["marker"], "design:5|product manager:9")
+        self.assertEqual(seen["fetch"], ("b", ("product manager",)))   # the extra phrases reach the search
+        self.assertEqual(res["marker"], rc.WORKDAY_MARKER)
 
     def test_the_report_names_a_switched_off_wide_scan(self):
         step = describe.DescriptionStep(lambda p: True)
@@ -411,45 +410,8 @@ class WideScan(unittest.TestCase):
         self.assertTrue(any("non-design" in a for a in alerts))
 
 
-class WorkdayCatchUp(unittest.TestCase):
-    """A quiet catch-up owed to a Workday board forces a scan even when its change marker did not move,
-    but only when there are extra phrases (otherwise nothing could have been missed)."""
-
-    def board(self):
-        return {"id": 5, "name": "w", "ats_type": "workday", "ats_identifier": "w.wd1/S",
-                "full_ingest_at": "2026-10-01", "tier": "hot", "scan_marker": "design:5|product manager:9",
-                "last_checked_at": None}
-
-    def fetch(self, extra, pending):
-        step = describe.DescriptionStep(lambda p: True, extra_queries=extra)
-        step.wide_pending = set(pending)
-        scans = []
-        with mock.patch.object(rc, "_describer", step), mock.patch.object(rc, "_tail_slot", lambda now=None: 7), \
-             mock.patch.object(rc, "_workday_full_turn", lambda company_id: False), \
-             mock.patch.object(rc.workday, "probe_marker", lambda *a: "design:5|product manager:9" if len(a) == 2 else "design:5"), \
-             mock.patch.object(rc.workday, "fetch_light", lambda *a: scans.append(a) or []):
-            res, _ = rc._fetch_tail(self.board())
-        return res, scans
-
-    def test_owed_and_extras_forces_a_scan(self):
-        res, scans = self.fetch(("product manager",), pending={5})
-        self.assertEqual(len(scans), 1)
-        self.assertFalse(res.get("unchanged"))
-
-    def test_not_owed_and_unchanged_skips_the_scan(self):
-        res, scans = self.fetch(("product manager",), pending=set())
-        self.assertEqual(scans, [])
-        self.assertTrue(res["unchanged"])
-
-    def test_owed_but_no_extra_phrases_changes_nothing(self):
-        board = self.board(); board["scan_marker"] = "design:5"
-        step = describe.DescriptionStep(lambda p: True)
-        step.wide_pending = {5}
-        with mock.patch.object(rc, "_describer", step), mock.patch.object(rc, "_tail_slot", lambda now=None: 7), \
-             mock.patch.object(rc, "_workday_full_turn", lambda company_id: False), \
-             mock.patch.object(rc.workday, "probe_marker", lambda *a: "design:5"):
-            res, _ = rc._fetch_tail(board)
-        self.assertTrue(res["unchanged"])
+class OwedBoards(unittest.TestCase):
+    """A quiet catch-up can be owed to a board; the scan tells the step which ones."""
 
     def test_the_scan_tells_the_step_which_boards_are_owed(self):
         step = describe.DescriptionStep(lambda p: True)
@@ -464,7 +426,7 @@ class WorkdayCatchUp(unittest.TestCase):
              mock.patch.object(rc, "promote_hot_boards", lambda c: 0), \
              mock.patch.object(rc, "ensure_conn", lambda c: c):
             rc._scan_tail(Conn(), [dict(self_board, id=i) for i in (5, 6, 7)
-                                   for self_board in [{"name": "b", "ats_type": "workday", "ats_identifier": "w.wd1/S",
+                                   for self_board in [{"name": "b", "ats_type": "ashby", "ats_identifier": "w",
                                                        "full_ingest_at": "x", "tier": "hot", "scan_marker": None,
                                                        "last_checked_at": None}]], [], lambda *a: None)
         self.assertEqual(step.wide_pending, {6, 7})

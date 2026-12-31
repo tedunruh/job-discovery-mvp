@@ -162,10 +162,10 @@ class WorkdayCadence(unittest.TestCase):
         self.assertEqual((len(picked), picked[0]["id"]), (rc.WORKDAY_CAP, 999))
         self.assertEqual(rc.select_tail(many, now=self.at(2026, 12, 29, 6, 0)), [])  # night
 
-    def test_core_workday_waits_its_turn_and_other_core_runs_every_time(self):
+    def test_core_workday_is_read_with_the_other_workday_boards_and_waits_its_turn(self):
         core = [wd(1, "core", 5, self.DAY), wd(2, "core", 21, self.DAY), board(100, "core")]
-        self.assertEqual(sorted(c["id"] for c in rc.select_core(core, now=self.DAY.timestamp())), [2, 100])
-        self.assertEqual([c["id"] for c in rc.select_core(core, now=self.at(2026, 12, 29, 6, 0))], [100])
+        self.assertEqual([c["id"] for c in rc.select_core(core, now=self.DAY.timestamp())], [100])
+        self.assertEqual([c["id"] for c in rc.select_tail(core[:2], now=self.DAY.timestamp())], [2])
 
     def test_when_only_some_boards_fit_the_design_ones_are_read_every_day(self):
         # as measured: about 6 boards answered per run and a run about every 30 minutes, for 289 boards
@@ -182,10 +182,6 @@ class WorkdayCadence(unittest.TestCase):
                 now += timedelta(minutes=30)
         self.assertGreaterEqual(min(reads[i] for i in range(1, 120)), 4)
         self.assertGreaterEqual(min(reads.values()), 1)  # the others still come round
-
-    def test_a_full_read_every_third_day(self):
-        days = [self.at(2026, 12, d, 17, 0) for d in (28, 29, 30)]
-        self.assertEqual([sum(rc._workday_full_turn(i, t) for t in days) for i in range(1, 7)], [1] * 6)
 
 
 class WorkTypeMatching(unittest.TestCase):

@@ -32,6 +32,7 @@ from db.db import (
     get_open_posting_hashes,
     mark_wide_scanned,
     get_source_health,
+    keep_seen_postings_open,
     mark_full_ingest_done,
     mark_notified,
     mark_stale_postings_closed,
@@ -83,11 +84,12 @@ TAIL_WORKERS = 12
 # others get what is left of each run.
 WORKDAY_GAP_HOURS = 20
 WORKDAY_EARLY_MINUTES = 10  # runs sit on a 15-minute grid
-WORKDAY_CAP = 40
+WORKDAY_CAP = 10  # about 290 boards over the day's 60 runs needs 5; the rest is room for refused ones
 WORKDAY_OPENS = (ZoneInfo("America/New_York"), 8)
 WORKDAY_CLOSES = (ZoneInfo("America/Los_Angeles"), 20)
-# The quick check catches changes; a full read every few days (by board id) catches a role swapped for another.
-WORKDAY_FULL_DAYS = 3
+# SC-112: what a board's scan_marker says once it has been read the one-page way. The first such read is silent.
+WORKDAY_MARKER = "p1"
+WORKDAY_CLOSE_DAYS = 14  # a role no read has returned for this long is taken as closed
 # SC-106: Workday refuses GitHub's servers, so a second job (on Render) reads only Workday. If that job goes this long
 # without finishing a run, the main run says so, once.
 SIDE_JOB_SILENT_MINUTES = 180
@@ -99,7 +101,7 @@ TAIL_COMMIT_EVERY = 100
 # SC-106: the Workday job asks one request every few seconds, so it works in small batches (the time budget is checked
 # between them) and reads fewer descriptions a run; the rest wait for the next run.
 SIDE_JOB_CHUNK = 6
-SIDE_JOB_DESCRIPTIONS = 60
+SIDE_JOB_DESCRIPTIONS = 10
 # An ATS that answers this many requests in one run with 429/403 is rate-limiting or blocking
 # us. Stop asking it for the rest of the run (the boards stay first in line for the next
 # run) instead of failing hundreds of boards and prolonging the block - Workable once held
@@ -132,7 +134,7 @@ COLLECTORS = {
     "greenhouse": greenhouse.fetch,
     "lever": lever.fetch,
     "ashby": ashby.fetch,
-    "workday": workday.fetch,
+    "workday": workday.fetch_first_pages,
     "workable": workable.fetch,
     "rippling": rippling.fetch,
 }
@@ -175,12 +177,6 @@ def workday_hours(now):
     at = datetime.fromtimestamp(now, timezone.utc)
     (east, opens), (west, closes) = WORKDAY_OPENS, WORKDAY_CLOSES
     return at.astimezone(east).hour >= opens and at.astimezone(west).hour < closes
-
-
-def _workday_full_turn(company_id, now=None):
-    east, _ = WORKDAY_OPENS
-    day = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).astimezone(east).toordinal()
-    return company_id % WORKDAY_FULL_DAYS == day % WORKDAY_FULL_DAYS
 
 
 def select_workday(boards, now):
@@ -332,20 +328,9 @@ def _fetch_tail(company):
         _note_board(_boards_asked, ats)
         try:
             if ats == "workday":
-                # Workday's search is ordered by relevance, not date, so there's no "newest
-                # first" to read. One cheap request returns a fingerprint; only page through
-                # everything when it changed - or on this tenant's turn in the rotation, in
-                # case one role replaced another and the count didn't move.
                 extra = _describer.extra_queries if _describer is not None else ()
-                args = (company["ats_identifier"], extra) if extra else (company["ats_identifier"],)
-                marker = workday.probe_marker(*args)
-                forced = _workday_full_turn(company["id"])
-                # A quiet catch-up is owed (a person's settings widened): scan even if the count didn't move.
-                owed = bool(extra) and company["id"] in _describer.wide_pending
-                if marker == company.get("scan_marker") and company["full_ingest_at"] is not None and not forced \
-                        and not owed:
-                    return {"unchanged": True, "alive": True, "design": [], "marker": marker}, None
-                postings = workday.fetch_light(*args)
+                marker = WORKDAY_MARKER
+                postings = workday.fetch_first_pages(company["ats_identifier"], extra)
             else:
                 postings = TAIL_COLLECTORS[ats](company["ats_identifier"])
         except Exception as e:
@@ -382,8 +367,7 @@ def _tail_slot(now=None):
 def select_core(companies, now=None):
     """Which core companies this run fetches: all of them, except that Workday ones wait their turn (select_workday)."""
     now = time.time() if now is None else now
-    return ([c for c in companies if c["ats_type"] != "workday"]
-            + select_workday([c for c in companies if c["ats_type"] == "workday"], now))
+    return [c for c in companies if c["ats_type"] != "workday"]  # SC-112: Workday ones are read with the others
 
 
 def settle_cooloffs(conn, before, health_alerts):
@@ -393,6 +377,10 @@ def settle_cooloffs(conn, before, health_alerts):
     Returns {ats: minutes} for the ones just paused."""
     paused = {}
     for ats, refusals in _rate_limited.items():
+        if refusals >= RATE_LIMIT_TRIP and ats in TRIP_IN_A_ROW and ats in _succeeded:
+            # SC-112: Workday refuses half of single requests even while answering, so five in a row happens by chance.
+            # This run stops; the next one, 15 minutes on, asks again. Pauses are for a run that got nothing at all.
+            continue  # the loop below clears any pause on record, since it answered
         if refusals >= RATE_LIMIT_TRIP:
             was = before.get(ats)
             level = min((was["level"] if was else 0) + 1, len(COOLOFF_MINUTES))
@@ -418,7 +406,7 @@ def select_tail(companies, now=None, gap_minutes=None):
     now = time.time() if now is None else now
     slot = _tail_slot(now)
     picked = select_greenhouse([c for c in companies if c["ats_type"] == "greenhouse"], now)
-    picked += select_workday([c for c in companies if c["ats_type"] == "workday" and c["tier"] in ("hot", "cold")], now)
+    picked += select_workday([c for c in companies if c["ats_type"] == "workday"], now)
     cold = {}  # ats -> its cold boards
     for c in companies:
         if c["ats_type"] in ("greenhouse", "workday"):
@@ -556,7 +544,8 @@ def _run(health_alerts):
         for ats in sorted(paused):
             print(f"{ats} is paused after rate-limiting us: not asked for another {cooloffs[ats]['minutes_left']} min")
         core = select_core([c for c in everything if c["tier"] == "core" and c["ats_type"] not in paused])
-        tail = order_for_fairness(select_tail([c for c in everything if c["tier"] != "core" and c["ats_type"] not in paused],
+        tail = order_for_fairness(select_tail([c for c in everything if (c["tier"] != "core" or c["ats_type"] == "workday")
+                                              and c["ats_type"] not in paused],
                                              gap_minutes=gap_minutes))
 
         def fan_out(conn, company, posting, posting_id):
@@ -761,6 +750,28 @@ def _report_descriptions(step, health_alerts):
                              f"no action needed unless this lasts a day.")
 
 
+def _write_workday(conn, company, result, first, wide_done, fan_out, step):
+    """SC-112: save one Workday read. It is only the first page of two searches, so nothing is closed for being missing
+    from it: a role goes once no read has returned it for WORKDAY_CLOSE_DAYS. Only a role posted in the last few days
+    alerts; older ones are filled in under their posting date, and a board's first such read alerts nobody."""
+    cid = company["id"]
+    roles = result["design"] + (result.get("other", []) if wide_done is not None else [])
+    recent = [] if first else [p for p in roles if workday.recently_posted(p)]
+    recent_ids = {p["ats_posting_id"] for p in recent}
+    older = [p for p in roles if p["ats_posting_id"] not in recent_ids]
+    new_ids = upsert_postings(conn, cid, recent) if recent else {}
+    if older:
+        upsert_postings(conn, cid, older, backfill=True)
+    for posting in recent:
+        posting_id = new_ids.get(str(posting["ats_posting_id"]))
+        if posting_id is not None:
+            fan_out(conn, company, posting, posting_id)
+    keep_seen_postings_open(conn, cid, [str(p["ats_posting_id"]) for p in roles], WORKDAY_CLOSE_DAYS, start_clock=first)
+    if step is not None and roles:
+        conn = step.store(conn, company, roles)
+    return conn
+
+
 def _scan_tail(conn, tail, health_alerts, fan_out):
     """Scan this run's discovered boards. Only design roles are stored. The common case - a
     board with no design roles that never had any - costs no database work at all; health
@@ -811,10 +822,24 @@ def _scan_tail(conn, tail, health_alerts, fan_out):
                     blocked[company["ats_type"]] = blocked.get(company["ats_type"], 0) + 1
                     continue
                 stats["scanned"] += 1
-                if error is not None and company["ats_type"] == "workday" and _is_rate_limit(error):
+                workday_board = company["ats_type"] == "workday"
+                if error is not None and workday_board and _is_rate_limit(error):
                     continue  # refused, not broken: no failure counted, and still first in line
                 if error is not None:
                     acc["failed"].append(cid)
+                    continue
+                if workday_board:  # SC-112: an empty answer is an answer too
+                    first = not str(company.get("scan_marker") or "").startswith(WORKDAY_MARKER)
+                    first = first or company["full_ingest_at"] is None
+                    conn = _write_workday(conn, company, result, first, wide_done, fan_out, step)
+                    stats["design_boards"] += 1 if result["design"] else 0
+                    stats["writes"] += 1
+                    acc["ok"].append(cid)
+                    acc["markers"][cid] = WORKDAY_MARKER
+                    if company["full_ingest_at"] is None:
+                        acc["first"].append(cid)
+                    if wide_done is not None and cid not in wide_done:
+                        acc["wide"].append(cid)
                     continue
                 if not result["alive"]:
                     stats["empty"] += 1  # nothing came back: change nothing, close nothing

@@ -183,6 +183,7 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 - **SC-108 follow-up (12/28):** runs about 25 minutes apart left quiet boards waiting over 5 hours; a late run now takes a bigger share, at most double.
 
 - **SC-111 (12/30):** Ted saw no new jobs. Collection was not at fault on a sample of 401 boards; few remote roles matched since 12/21, and Level = Principal hid Senior and Staff titles (**SC-115**, fixed: a title typed with its level now counts).
+- **SC-112 (12/30):** Workday is read as the first page of "product designer" and "ux" (2 requests a board, was about 15). Accepted misses: about 1 in 24 design roles in the test, mostly at very large companies. Check 5 days of reads and new roles per weekday.
 
 ### Sprint 6 retrospective (12/28)
 **What got in the way**
