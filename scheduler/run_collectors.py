@@ -56,7 +56,7 @@ from scheduler.describe import DescriptionStep, build_gate, extra_workday_querie
 from scheduler.heartbeat import ping_failure, ping_success
 from scheduler.notify import alert_link, notify_health_alerts, notify_new_postings, tracking_allowed
 from scheduler.web_alerts import WebAlerts
-from scheduler import keep_awake
+from scheduler import backup_timer, keep_awake
 from scheduler.quota_warning import check as check_neon_quota
 
 # The schedule is every ~15 min (external cron); a gap past this means runs
@@ -257,6 +257,8 @@ def run():
     health_alerts = []
     side = _side_job()
     with keep_awake.while_running() if side else nullcontext():  # SC-110: this job also keeps the website awake
+        if side:
+            backup_timer.start_main_run_if_late()  # GitHub's timer can be hours late; this job is on time
         try:
             if not side:
                 health_alerts.extend(check_neon_quota())  # SC-65: warns before the plan runs out

@@ -58,8 +58,9 @@ them on a Flask dashboard, and sends per-person push alerts through ntfy. Invite
 Sprint history, incidents and open items: `docs/SPRINTS.md`. Process lessons: `QUALITY_LOG.md`.
 
 **Where things run**
-- **Collector:** GitHub Actions `collect.yml`, scheduled by GitHub every 15 min (best effort, it can run late; SC-105), runs
-  `scheduler/run_collectors.py`. Public repo = free minutes. A run takes ~6-10 min; one at a
+- **Collector:** GitHub Actions `collect.yml`, scheduled by GitHub every 15 min (best effort, it can run hours late; SC-105), runs
+  `scheduler/run_collectors.py`. If none has started for 20 minutes, the Render Workday job asks GitHub to start one
+  (SC-120, `scheduler/backup_timer.py`). Public repo = free minutes. A run takes ~6-10 min; one at a
   time (concurrency group, 25 min timeout).
 - **Workday:** read by a Render cron job every 15 min (`COLLECT_ONLY=workday`; about $1-7 a month), because Workday
   refuses GitHub's servers; the GitHub run sets `COLLECT_SKIP=workday` and warns if that job stops for 3 hours.
@@ -69,7 +70,7 @@ Sprint history, incidents and open items: `docs/SPRINTS.md`. Process lessons: `Q
   (outage watchdog; the collector pings after each completed run and `/fail` on a crash).
 - **Config** is env vars / GitHub secrets, never in the repo: `DATABASE_URL`, `RESEND_API_KEY`,
   `RESEND_FROM`, `SECRET_KEY`, `NTFY_HEALTH_TOPIC`, `HEALTHCHECK_URL`, `ANTHROPIC_API_KEY` (dashboard only: it reads resumes;
-  never put it in the collector or GitHub secrets), `VAPID_PRIVATE_KEY` (SC-94, web push) and optionally `RESUME_MONTHLY_CAP_USD` (default 5) and `POSTING_MONTHLY_CAP_USD` (default 5; the cap on reading postings' requirements for the fit score, SC-70) and `TAILOR_MONTHLY_CAP_USD` (default 5; the cap on tailoring resumes, SC-72) and `LETTER_EFFORT` (default medium; how hard the model thinks writing the cover letter), plus `RENDER_API_KEY` locally.
+  never put it in the collector or GitHub secrets), `VAPID_PRIVATE_KEY` (SC-94, web push) and optionally `RESUME_MONTHLY_CAP_USD` (default 5) and `POSTING_MONTHLY_CAP_USD` (default 5; the cap on reading postings' requirements for the fit score, SC-70) and `TAILOR_MONTHLY_CAP_USD` (default 5; the cap on tailoring resumes, SC-72) and `LETTER_EFFORT` (default medium; how hard the model thinks writing the cover letter), plus `RENDER_API_KEY` locally. `GITHUB_DISPATCH_TOKEN` (SC-120) goes on the Render Workday job only: a fine-grained GitHub key for this repository with Actions read and write.
   Locally they live in `.env.local` (git-ignored); `private/` (git-ignored) holds invite material.
   Never print, commit or paste values. The repo is **public**: no tester names, topics or keys.
 
@@ -95,6 +96,7 @@ fingerprint (`'rescan'` = silent re-scan).
 - Health: last runs in `scheduler_runs` (should be ~6-10 min, finished); `source_health` statuses;
   `python scripts/engagement.py 7` for per-person use; `python scripts/actions_usage.py`.
 - Job alerts (SC-94): web push needs `VAPID_PRIVATE_KEY` (same value on Render and as a GitHub secret). The email backup is off until `ALERT_EMAILS=1` is set in both places (GitHub also needs `RESEND_API_KEY`, `RESEND_FROM`). Testers leave ntfy with `python scripts/switch_to_web_push.py`.
+- Late main runs (SC-120): the Render job's log says `backup timer:` when it asks for a run. A refused key warns the health channel at most once a day; make a new key and replace `GITHUB_DISPATCH_TOKEN` on the Render Workday job. Deleting the key turns the backup off.
 - Requests and refusals per site (SC-100): `python scripts/site_requests.py 24` (table `ats_run_requests`, one row per site per run).
 - Rate limits: when an ATS refuses `RATE_LIMIT_TRIP` requests in a run the collector pauses it (table `ats_cooloff`: 1h, then 2h, 4h, 6h each
   time in a row; one success clears it). It alerts once the second refusal in a row, then at most once a day, and once when the ATS answers again. To lift a pause by hand:
