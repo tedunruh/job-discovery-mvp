@@ -1420,6 +1420,14 @@ def start_scheduler_run(conn, only_sites=None):
     return run_id, (float(gap) if gap is not None else None)
 
 
+def minutes_since_main_run(conn):
+    """Minutes since the last main run started, or None if there is none."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT EXTRACT(EPOCH FROM now() - max(started_at)) / 60 FROM scheduler_runs WHERE only_sites IS NULL")
+        minutes = cur.fetchone()[0]
+    return float(minutes) if minutes is not None else None
+
+
 def minutes_since_run_of(conn, only_sites):
     """Minutes since the side job for these sites last finished a run, or None if it never has."""
     with conn.cursor() as cur:

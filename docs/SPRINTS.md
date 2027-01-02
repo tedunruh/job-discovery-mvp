@@ -184,6 +184,8 @@ Designs SC-80 to SC-83 approved 12/7. Engineering cards SC-84 to SC-93; plans an
 
 - **SC-111 (12/30):** Ted saw no new jobs. Collection was not at fault on a sample of 401 boards; few remote roles matched since 12/21, and Level = Principal hid Senior and Staff titles (**SC-115**, fixed: a title typed with its level now counts).
 - **SC-112 (12/30):** Workday is read as the first page of "product designer" and "ux" (2 requests a board, was about 15). Accepted misses: about 1 in 24 design roles in the test, mostly at very large companies. Check 5 days of reads and new roles per weekday.
+- **SC-120 (1/1):** GitHub's timer started the main run only 3 times on 1/1 (gaps of 5 to 8 hours; cause not confirmed). The Render job now starts one when none has started for 20 minutes. Needs `GITHUB_DISPATCH_TOKEN` on that job. Check 24 hours of gaps.
+- **SC-114 (1/1):** 218 design-role boards added (Greenhouse 75, Ashby 88, Workable 33, Lever 22), left out 5 aggregators or agencies and all Workday boards. The night run found more (see the card); a scheduled search is still to build.
 
 ### Sprint 6 retrospective (12/28)
 **What got in the way**

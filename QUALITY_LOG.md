@@ -2027,3 +2027,7 @@ It uses the dashboard's own matching functions, with the default design titles a
 ### 2026-12-30 — SC-112: Workday reads fell to 8 boards a day
 **What shipped.** Each board is read as the first page of two searches. A run that was answered at all is not followed by a pause.
 **Rework count:** 2 (SC-106 and its follow-up). **Root cause:** we tuned the pace against refusals without counting requests per board (about 15) or checking what the 5-in-a-row pause does when half of all requests are refused: it fired on chance and climbed to 6 hours. Comparing with a second connection (0 refusals in 338) should have been the first test, not the last.
+
+### 2027-01-01 — SC-120: GitHub's timer stopped starting the main run
+**What shipped.** The Render job, which is on time, starts the main run when none has started for 20 minutes.
+**Rework count:** 2 (SC-105's move to GitHub's own timer, then this). **Root cause:** the only thing that started the collector was a timer the host calls best effort, and dropping the earlier outside starter left no second way. A stall showed only as the outage watchdog going quiet.
